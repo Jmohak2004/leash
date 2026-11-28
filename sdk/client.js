@@ -1,5 +1,5 @@
 // High-level clients: what an agent (or its owner) actually calls.
-import { Transaction, ComputeBudgetProgram, PublicKey } from '@solana/web3.js';
+import { Transaction, ComputeBudgetProgram, PublicKey, SystemProgram } from '@solana/web3.js';
 import * as L from './leash.js';
 
 const pk = (k) => (k instanceof PublicKey ? k : new PublicKey(k));
@@ -154,7 +154,6 @@ export class LeashOwner {
   }
 
   async create({ agent, policy, mint = null, deposit = 0, agentGas = 0 }) {
-    const { SystemProgram } = await import('@solana/web3.js');
     const leash = await L.leashPda(this.owner.publicKey, agent, this.programId);
     const ixs = [await L.createIx({ owner: this.owner.publicKey, agent, mint: mint || L.SOL, policy, programId: this.programId })];
     if (!mint && deposit > 0) ixs.push(SystemProgram.transfer({ fromPubkey: this.owner.publicKey, toPubkey: leash, lamports: deposit }));

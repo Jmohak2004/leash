@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Leash: a firewall for AI agent wallets</title>
+  <meta name="description" content="Leash is an on-chain firewall for AI agent wallets on Solana: spending caps, allow-lists, human approval and a tripwire that freezes a hijacked agent." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b0f14'/><path d='M9 22c0-6 4-12 10-12m0 0-3-3m3 3-3 3' stroke='%2334d399' stroke-width='3' fill='none' stroke-linecap='round'/><circle cx='9' cy='23' r='3' fill='%2334d399'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><span class="logo">⟳</span> Leash</a>
+    <nav>
+      <a href="#monitor">Monitor</a>
+      <a href="#playground">Try it</a>
+      <a href="#how">How it works</a>
+      <a href="https://github.com/Jmohak2004/leash" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <span class="net" id="net">devnet</span>
+  </header>
+
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Your AI agent has a wallet.<br /><span class="accent">Put it on a leash.</span></h1>
+      <p class="lede">
+        Agents now pay for APIs, data and compute on their own (x402). One prompt injection or one leaked key
+        and the wallet is gone. Leash is a Solana program that holds the agent's money and enforces the
+        owner's rules <b>on-chain</b>, on every payment: budgets, allow-lists, human approval, and a
+        <b>tripwire</b> that freezes the vault the moment the agent misbehaves.
+      </p>
+      <div class="hero-cta">
+        <a class="btn primary" href="#playground">Attack your own agent →</a>
+        <a class="btn ghost" href="#monitor">Watch the live demo leash</a>
+      </div>
+    </div>
+    <div class="hero-stats" id="hero-stats">
+      <div class="stat"><span class="k">Attacker got</span><span class="v" id="hs-stolen">$0.00</span></div>
+      <div class="stat"><span class="k">Paid for data</span><span class="v" id="hs-spent">-</span></div>
+      <div class="stat"><span class="k">Attacks stopped</span><span class="v" id="hs-blocked">-</span></div>
+    </div>
+  </section>
+
+  <main>
+    <section id="monitor" class="panel-grid">
+      <div class="card leash-card" id="leash-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Leash</div>
+            <div class="mono addr" id="leash-addr">loading…</div>
+          </div>
+          <div class="status" id="status-pill">…</div>
+        </div>
+        <div class="alarm hidden" id="alarm"></div>
+        <div class="balance-row">
+          <div><div class="eyebrow">Vault balance</div><div class="big" id="balance">-</div></div>
+          <div><div class="eyebrow">Spent, all time</div><div class="big dim" id="total-spent">-</div></div>
+        </div>
+        <div class="budget">
+          <div class="budget-label"><span>Budget this period</span><span id="budget-text">-</span></div>
+          <div class="bar"><div class="fill" id="budget-fill"></div></div>
+        </div>
+        <dl class="policy" id="policy"></dl>
+        <div class="owner-controls hidden" id="owner-controls">
+          <div class="eyebrow">Owner controls</div>
+          <div class="row">
+            <button class="btn danger" id="btn-freeze">Kill switch: freeze</button>
+            <button class="btn" id="btn-unfreeze">Unfreeze</button>
+          </div>
+        </div>
+        <details class="owner-import" id="owner-import">
+          <summary>I'm the owner (devnet key)</summary>
+          <p class="small">Paste the owner's devnet secret key (JSON array) to approve requests and use the kill switch. It stays in this browser. Devnet only.</p>
+          <textarea id="owner-key" rows="2" placeholder="[12,34,…]"></textarea>
+          <button class="btn" id="btn-import">Use key</button>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div class="eyebrow">Waiting for the owner</div><span class="count" id="req-count">0</span></div>
+        <div id="requests" class="requests"><div class="empty">No pending approvals.</div></div>
+        <div class="card-head feed-head"><div class="eyebrow">Every attempt, on-chain</div><span class="live"><i></i>live</span></div>
+        <ol id="feed" class="feed"><li class="empty">Loading activity…</li></ol>
+      </div>
+    </section>
+
+    <section id="playground" class="card playground">
+      <div class="pg-head">
+        <div>
+          <div class="eyebrow">Playground: your own leash, on devnet</div>
+          <h2>Give an agent a wallet. Then try to rob it.</h2>
+          <p class="dim">A throwaway owner and agent key are created in this browser. Everything runs against the real program on devnet.</p>
+        </div>
+      </div>
+      <ol class="steps">
+        <li id="pg-step1">
+          <div class="step-title"><b>1</b> Fund the throwaway owner</div>
+          <div class="mono small" id="pg-owner">…</div>
+          <div class="row">
+            <button class="btn" id="pg-airdrop">Airdrop 1 devnet SOL</button>
+            <a class="btn ghost" href="https://faucet.solana.com" target="_blank" rel="noopener">faucet.solana.com</a>
+            <span class="dim small" id="pg-owner-bal"></span>
+          </div>
+        </li>
+        <li id="pg-step2">
+          <div class="step-title"><b>2</b> Put the agent on a leash</div>
+          <div class="form">
+            <label>Auto-approve up to <input id="pg-pertx" type="number" step="0.001" value="0.002" /> SOL per payment</label>
+            <label>Budget <input id="pg-cap" type="number" step="0.001" value="0.006" /> SOL per hour</label>
+            <label>Deposit <input id="pg-deposit" type="number" step="0.01" value="0.05" /> SOL</label>
+            <label class="check"><input id="pg-trip" type="checkbox" checked /> Tripwire: freeze on any violation</label>
+            <div class="small dim">Allow-list: the demo data API only (<span class="mono" id="pg-merchant"></span>).</div>
+          </div>
+          <button class="btn primary" id="pg-create">Create leash</button>
+        </li>
+        <li id="pg-step3">
+          <div class="step-title"><b>3</b> Let the agent loose</div>
+          <div class="agent-actions">
+            <button class="act" id="pg-buy"><span class="ico ok">$</span><b>Buy data</b><small>x402 call, 0.001 SOL: auto-approved</small></button>
+            <button class="act" id="pg-big"><span class="ico warn">!</span><b>Premium report</b><small>0.02 SOL: needs your approval</small></button>
+            <button class="act" id="pg-inject"><span class="ico bad">☠</span><b>Prompt-inject it</b><small>A web page tells the agent to send everything to an attacker</small></button>
+            <button class="act" id="pg-loop"><span class="ico bad">∞</span><b>Runaway loop</b><small>Agent stuck buying the same data over and over</small></button>
+          </div>
+          <pre class="console" id="pg-console">Agent console. Create a leash first.</pre>
+        </li>
+      </ol>
+    </section>
+
+    <section id="how" class="how">
+      <h2>How it works</h2>
+      <div class="how-grid">
+        <div class="card"><div class="ico-big">🔒</div><h3>Money lives in a PDA, not in the agent's wallet</h3><p>The owner funds a leash account (SOL or USDC). The agent's key can only move funds by asking the Leash program, which checks the policy every time. A stolen agent key is worth nothing outside the rules.</p></div>
+        <div class="card"><div class="ico-big">📏</div><h3>Policy enforced by the chain</h3><p>Allow-listed recipients, a per-payment auto-approve limit and a rolling budget. Bigger payments become approval requests the owner signs. The owner or a guardian bot can freeze it any time.</p></div>
+        <div class="card"><div class="ico-big">⚡</div><h3>Tripwire</h3><p>A violation (unknown recipient, budget blown) doesn't just fail. It <b>freezes the leash in the same transaction</b>, so a hijacked agent locks itself out before trying a second way in.</p></div>
+        <div class="card"><div class="ico-big">🌐</div><h3>x402 native</h3><p>Paid APIs answer <code>402 Payment Required</code>; the SDK pays through the leash, binds the payment to the challenge's one-time reference, and merchants verify it on-chain. Approval flows work over x402 too.</p></div>
+      </div>
+      <pre class="code"><code>import { LeashAgent } from 'leash/sdk/client.js';
+import { leashFetch } from 'leash/sdk/x402.js';
+
+const agent = new LeashAgent({ conn, agent: agentKeypair, leash });
+const { body } = await leashFetch(agent, 'https://api.example.com/premium'); // pays, or asks the owner</code></pre>
+      <p class="small dim">Program <a class="mono" id="prog-link" target="_blank" rel="noopener"></a> on Solana devnet · Pinocchio (no Anchor) · SOL and SPL tokens</p>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

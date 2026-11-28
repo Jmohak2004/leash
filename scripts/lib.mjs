@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { Connection, Keypair } from '@solana/web3.js';
+import { failoverFetch, DEVNET_ENDPOINTS } from '../sdk/rpc.js';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const DEMO_DIR = path.join(ROOT, '.demo');
@@ -11,7 +12,9 @@ export const RPC = process.env.LEASH_RPC || 'https://api.devnet.solana.com';
 const quiet = (fn) => (...a) => { if (/^(Server responded with 429|ws error)/.test(String(a[0]))) return; fn(...a); };
 console.error = quiet(console.error.bind(console));
 console.log = quiet(console.log.bind(console));
-export const conn = () => new Connection(RPC, 'confirmed');
+export const conn = () => (process.env.LEASH_RPC
+  ? new Connection(RPC, 'confirmed')
+  : new Connection(RPC, { commitment: 'confirmed', fetch: failoverFetch(DEVNET_ENDPOINTS), disableRetryOnRateLimit: true }));
 
 export async function loadKeypair(file) {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(file, 'utf8'))));
