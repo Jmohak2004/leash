@@ -19,7 +19,7 @@ export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
   for (const s of signers) if (!s.secretKey && s.signTransaction) tx = await s.signTransaction(tx);
   const raw = await tx.serialize();
   const signature = await conn.sendRawTransaction(raw, { skipPreflight: true });
-  await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed');
+  await confirm(conn, signature, raw, lastValidBlockHeight);
   let res = null;
   for (let i = 0; i < 10 && !res; i++) {
     res = await conn.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
@@ -27,6 +27,25 @@ export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
   }
   const logs = res?.meta?.logMessages || [];
   return { signature, err: res?.meta?.err ?? null, logs, events: L.parseEvents(logs), fee: Number(res?.meta?.fee ?? 0) };
+}
+
+/**
+ * Confirm over plain HTTP (no websocket: public RPCs drop those). A failed transaction counts
+ * as landed; that's the point of skipPreflight. Re-sends the raw tx while waiting.
+ */
+async function confirm(conn, signature, raw, lastValidBlockHeight) {
+  for (let i = 0; ; i++) {
+    await sleep(i < 4 ? 600 : 1200);
+    let st = null;
+    try { st = (await conn.getSignatureStatuses([signature])).value[0]; } catch { continue; }
+    if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized' || st.err)) return;
+    if (i % 5 === 4) {
+      try { await conn.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }); } catch {}
+      try {
+        if (Number(await conn.getBlockHeight('confirmed')) > Number(lastValidBlockHeight)) throw new Error(`transaction ${signature} expired before it landed`);
+      } catch (e) { if (/expired/.test(e.message)) throw e; }
+    }
+  }
 }
 
 /** Classify a Pay / Request outcome. */

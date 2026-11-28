@@ -1,0 +1,12 @@
+{
+  "cluster": "devnet",
+  "program": "KUPjqDwzntzxRdgbqcysQEgNrrW5JHqqjyQdRCiMUWn",
+  "leash": "26gmCqtRLvyQ35FTNCqSQPP3oMzFZfqC86fxaQYX8ZvW",
+  "owner": "7RdYShWQaAh6RjSTLc1USbtnfcurxigtjbv1p3nipcfS",
+  "agent": "7s1cTaqx6BPNoMigdFSxsQHoZAtsfYNMATKtCRx7Qy4V",
+  "merchant": "13STGHQkqDrATSFEZW18pCrh69zVtQ6FBXJAi5iBEdnJ",
+  "attacker": "3kQTA7XQ32mSkppTq4bwQF8uZLLuv28skCtUM36ThLNv",
+  "mint": "Btubs3YSv85St9Wzsquzzx5brHLEMwZ5JkDAfySfE4bi",
+  "decimals": 6,
+  "symbol": "USDC (devnet test)"
+}

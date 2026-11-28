@@ -1,0 +1,44 @@
+// Shared helpers for the Node scripts (devnet demo, agent, paid API).
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { Connection, Keypair } from '@solana/web3.js';
+
+export const ROOT = path.resolve(import.meta.dirname, '..');
+export const DEMO_DIR = path.join(ROOT, '.demo');
+export const RPC = process.env.LEASH_RPC || 'https://api.devnet.solana.com';
+// web3.js prints every public-RPC 429 retry; keep demo output readable.
+const quiet = (fn) => (...a) => { if (/^(Server responded with 429|ws error)/.test(String(a[0]))) return; fn(...a); };
+console.error = quiet(console.error.bind(console));
+console.log = quiet(console.log.bind(console));
+export const conn = () => new Connection(RPC, 'confirmed');
+
+export async function loadKeypair(file) {
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(file, 'utf8'))));
+}
+
+/** Load .demo/<name>.json, creating it if missing. */
+export async function demoKey(name) {
+  fs.mkdirSync(DEMO_DIR, { recursive: true });
+  const file = path.join(DEMO_DIR, `${name}.json`);
+  if (!fs.existsSync(file)) {
+    const kp = await Keypair.generate();
+    fs.writeFileSync(file, JSON.stringify(Array.from(kp.secretKey)), { mode: 0o600 });
+  }
+  return loadKeypair(file);
+}
+
+export const payerKeypair = () => loadKeypair(process.env.SOLANA_KEYPAIR || path.join(os.homedir(), '.config/solana/id.json'));
+
+export function readDemo() {
+  const f = path.join(ROOT, 'public/demo.json');
+  if (!fs.existsSync(f)) throw new Error('no demo yet: run npm run demo:setup');
+  return JSON.parse(fs.readFileSync(f, 'utf8'));
+}
+
+export const usdc = (base) => (Number(base) / 1e6).toFixed(2);
+export const c = {
+  dim: (s) => `\x1b[2m${s}\x1b[0m`, bold: (s) => `\x1b[1m${s}\x1b[0m`, red: (s) => `\x1b[31m${s}\x1b[0m`,
+  green: (s) => `\x1b[32m${s}\x1b[0m`, yellow: (s) => `\x1b[33m${s}\x1b[0m`, cyan: (s) => `\x1b[36m${s}\x1b[0m`,
+};
+export const explorer = (sig) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
