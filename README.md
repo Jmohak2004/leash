@@ -15,7 +15,7 @@ AI agents now pay for APIs, data and compute on their own, over HTTP 402 ([x402]
 The agent keeps its own key, but that key can only move money *through* the program. A stolen agent key is worth nothing outside the owner's rules.
 
 **▶ Live dashboard and playground:** https://jmohak2004.github.io/leash/. You can create a leash and attack your own agent in the browser, on devnet.
-**▶ Demo video:** see `demo-video/` (link in the submission).
+**▶ Demo video (2:22):** https://github.com/Jmohak2004/leash/releases/download/v0.1.0/leash-demo.mp4
 
 ---
 
@@ -152,7 +152,7 @@ sdk/rpc.js          public-RPC failover fetch
 agent/              the demo agent (scripted or Claude)
 server/             the demo merchant (x402 paid API + prompt-injection page)
 src/, index.html    dashboard + playground (Vite)
-scripts/            devnet demo setup, owner CLI, e2e browser test
+scripts/            devnet demo setup, owner CLI, e2e browser test, video recorder
 tests/              unit tests and validator tests
 ```
 
