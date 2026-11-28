@@ -94,10 +94,10 @@ export class LeashAgent {
   }
 
   /** Ask the owner to approve a payment above the auto-approve limit. */
-  async requestApproval({ to, amount, memo = '' }) {
+  async requestApproval({ to, amount, memo = '', ref = null }) {
     const s = await this.status();
     const { dest, pre } = await this._dest(to);
-    const ref = await L.reference(memo || `${Date.now()}`);
+    ref = ref || (await L.reference(memo || `${Date.now()}`));
     const { ix, request } = await L.requestIx({
       agent: this.agent.publicKey, leash: this.leash, nonce: s.nonce, dest, amount, ref,
       tokenProgram: s.mint ? L.TOKEN_PROGRAM_ID : null, programId: this.programId,
