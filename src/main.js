@@ -130,16 +130,21 @@ async function refresh() {
   render(s, lastReqs, lastActs);
   lastActs = await activity();
   render(s, lastReqs, lastActs);
-  if (demo && leashAddr === demo.leash) heroStats(s);
+  heroStats().catch(() => {});
 }
 
-async function heroStats(s) {
-  $('hs-spent').textContent = fmt(s.totalSpent);
+// The hero numbers always describe the public demo leash (USDC), whatever is being watched.
+let heroAt = 0;
+async function heroStats() {
+  if (!demo || Date.now() - heroAt < 20_000) return;
+  heroAt = Date.now();
+  const usd = (base) => `$${(Number(base) / 10 ** demo.decimals).toFixed(2)}`;
+  const s = await L.fetchLeash(conn, demo.leash);
+  if (!s) return;
+  $('hs-spent').textContent = usd(s.totalSpent);
   $('hs-blocked').textContent = String(s.violations);
-  try {
-    const info = await conn.getAccountInfo(await L.ataAddress(demo.attacker, demo.mint), 'confirmed');
-    $('hs-stolen').textContent = fmt(info ? L.tokenAmount(info.data) : 0);
-  } catch {}
+  const info = await conn.getAccountInfo(await L.ataAddress(demo.attacker, demo.mint), 'confirmed');
+  $('hs-stolen').textContent = usd(info ? L.tokenAmount(info.data) : 0);
 }
 
 // ------------------------------------------------------------------ render
@@ -154,11 +159,16 @@ function render(s, reqs, acts) {
   const alarm = $('alarm');
   if (s.frozen) {
     const why = s.lastViolation ? L.ERRORS[s.lastViolation] : null;
+    // Who froze it last: the newest freeze event in the feed, else the on-chain violation code.
+    const lastFreeze = (acts || []).flatMap((a) => a.events).find((e) => e.type === 'frozen' && e.frozen);
     const lastTrip = (acts || []).find((a) => a.events.some((e) => e.type === 'violation'));
     const v = lastTrip?.events.find((e) => e.type === 'violation');
-    alarm.innerHTML = s.lastViolation && v
-      ? `<b>Tripwire fired.</b> The agent tried to send ${fmt(v.amount)} to ${label(v.to)}: ${why}. The leash froze itself in the same transaction; nothing moved.`
-      : '<b>Frozen.</b> The owner or guardian pulled the kill switch. The agent cannot spend.';
+    const byTripwire = lastFreeze ? lastFreeze.by === 'tripwire' : !!s.lastViolation;
+    alarm.innerHTML = !byTripwire
+      ? '<b>Frozen.</b> The owner or guardian pulled the kill switch. The agent cannot spend.'
+      : v
+        ? `<b>Tripwire fired.</b> The agent tried to send ${fmt(v.amount)} to ${label(v.to)}: ${why}. The leash froze itself in the same transaction; nothing moved.`
+        : `<b>Tripwire fired.</b> ${why}. The leash froze itself in the same transaction; nothing moved.`;
     alarm.classList.remove('hidden');
   } else alarm.classList.add('hidden');
 
