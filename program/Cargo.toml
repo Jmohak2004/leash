@@ -1,0 +1,28 @@
+[package]
+name = "leash-program"
+version = "0.1.0"
+edition = "2021"
+description = "Leash: an on-chain firewall for AI agent wallets. Spending caps, allow-lists, human approval and a tripwire that freezes the vault when an agent misbehaves."
+license = "MIT"
+publish = false
+
+[lib]
+name = "leash"
+crate-type = ["cdylib", "lib"]
+
+[features]
+no-entrypoint = []
+
+[dependencies]
+pinocchio = "=0.9.2"
+pinocchio-system = "=0.3.0"
+pinocchio-pubkey = "=0.3.0"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

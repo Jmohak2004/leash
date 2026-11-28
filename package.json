@@ -1,0 +1,31 @@
+{
+  "name": "leash",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Leash: an on-chain firewall for AI agent wallets on Solana. Spending caps, allow-lists, human approval and a tripwire that freezes the vault when an agent goes rogue.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:program": "vitest run --config vitest.program.config.js",
+    "program:build": "cargo build-sbf --manifest-path program/Cargo.toml",
+    "program:test": "cargo test --manifest-path program/Cargo.toml",
+    "paid-api": "node server/paid-api.mjs",
+    "agent": "node agent/run.mjs",
+    "demo:setup": "node scripts/demo-setup.mjs"
+  },
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^3.2.1"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "vite": "^8.4.0",
+    "vitest": "^4.1.12"
+  }
+}
