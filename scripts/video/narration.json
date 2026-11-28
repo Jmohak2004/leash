@@ -1,0 +1,13 @@
+[
+  ["title", "Leash. An on-chain firewall for A.I. agent wallets, on Solana."],
+  ["problem", "A.I. agents now pay for A.P.I.s on their own, over x four oh two. But the money sits in a wallet the agent controls. One prompt injection, or one leaked key, and it's gone. Researchers found x four oh two clients shipping with no spending limits at all, and the Solana Foundation is asking for exactly this: on-chain firewalls for the agentic age."],
+  ["how", "Leash moves the money into a program account. The agent's key can only spend through the Leash program, and the program enforces the owner's policy on every payment: an allow-list, an auto-approve limit, a daily budget, human approval for big payments, a kill switch, and a tripwire."],
+  ["agent", "Here's a real agent on devnet, paying in U.S.D.C. It buys price data and network stats automatically. A three dollar report needs approval, and the owner approves it. Then it reads a news page with a hidden prompt injection, and tries to send its entire balance to an attacker. The tripwire freezes the leash in that same transaction. Nothing moves. And with the stolen agent key, the attacker still gets zero."],
+  ["monitor", "The dashboard reads it all live from the chain: frozen by the tripwire, the budget, the policy, and every attempt, including the refused ones."],
+  ["pgcreate", "Anyone can try it. The playground makes an owner and an agent in your browser, and puts the agent on a leash, on devnet."],
+  ["pgbuy", "The agent calls a paid A.P.I., gets a four oh two, pays through its leash, and the merchant verifies the payment on chain."],
+  ["pgapprove", "A premium report is above the auto-approve limit, so the agent files a request. The owner approves it right here, and the agent gets its data."],
+  ["pginject", "Now, prompt-inject it. The hijacked agent tries to send everything to the attacker. Tripwire. The leash freezes itself, and the money stays put."],
+  ["code", "Under the hood: a Pinocchio Rust program with eight instructions, S.O.L. and S.P.L. tokens, an x four oh two S.D.K., and thirty five tests, including every attack, against the compiled program."],
+  ["outro", "Leash. Give your agent a wallet, without giving it your wallet. Live on devnet now."]
+]
