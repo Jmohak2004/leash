@@ -99,6 +99,10 @@ export async function ataAddress(wallet, mint, tokenProgram = TOKEN_PROGRAM_ID) 
 export function encodePolicy(p) {
   const allow = (p.allow || []).map(pk);
   if (allow.length > MAX_ALLOW) throw new Error(`allow-list holds at most ${MAX_ALLOW} wallets`);
+  if (!allow.length && !p.allowAny) throw new Error('Choose recipients or explicitly enable allowAny');
+  if (!unsigned(p.perTx) || unsigned(p.periodCap) < unsigned(p.perTx)) throw new RangeError('Require 0 < perTx <= periodCap');
+  const seconds = unsigned(p.periodSecs ?? 86_400);
+  if (seconds < 60n || seconds > 2592000n) throw new RangeError('Period must be 60 seconds to 30 days');
   const flags = (p.tripwire ? FLAG_TRIPWIRE : 0) | (p.allowAny ? FLAG_ALLOW_ANY : 0);
   return cat(
     u64(p.perTx), u64(p.periodCap), i64(p.periodSecs ?? 86_400),

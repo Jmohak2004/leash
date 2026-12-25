@@ -131,3 +131,9 @@ describe('failoverFetch', () => {
 it.each([-1, 0.01, NaN, 2 ** 53, 2n ** 64n])('rejects invalid base units %s', (amount) => {
   expect(() => L.withdrawIx({ owner: L.SOL, leash: L.SOL, amount })).toThrow(RangeError);
 });
+
+it('mirrors program policy bounds before signing', () => {
+  const p = { perTx: 1, periodCap: 1, allowAny: true };
+  for (const invalid of [{ perTx: 0 }, { periodCap: 0 }, { periodSecs: 59 }, { periodSecs: 2592001 }, { allowAny: false }])
+    expect(() => L.encodePolicy({ ...p, ...invalid })).toThrow();
+});
