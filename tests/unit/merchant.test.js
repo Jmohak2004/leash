@@ -43,3 +43,20 @@ it('delivers one response for concurrent submissions of a verified receipt', asy
   expect(results.map(r => r.status).sort()).toEqual([200, 402]);
   expect(api.log).toHaveLength(1);
 });
+
+it('can retry interrupted fulfillment using the same receipt without a second payment', async () => {
+  const challenge = (await merchant().handle({ path })).body;
+  const agent = {
+    status: async () => ({ mint: null }),
+    pay: vi.fn(async () => ({ status: 'ok', signature: 'paid-once' })),
+  };
+  const fetchImpl = vi.fn()
+    .mockResolvedValueOnce(Response.json(challenge, { status: 402 }))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(Response.json({ delivered: true }));
+  const error = await leashFetch(agent, path, { fetchImpl }).catch(e => e);
+  expect(error.payment.signature).toBe('paid-once');
+  expect(await error.retryDelivery()).toMatchObject({ status: 200, body: { delivered: true } });
+  expect(fetchImpl.mock.calls[2][1].headers['X-PAYMENT']).toBe(fetchImpl.mock.calls[1][1].headers['X-PAYMENT']);
+  expect(agent.pay).toHaveBeenCalledOnce();
+});

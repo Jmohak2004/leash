@@ -212,8 +212,20 @@ export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, 
   if (payment.status !== 'ok') return { status: 402, body: challenge, payment };
 
   const header = encodeHeader({ x402Version: X402_VERSION, scheme: 'exact', network: NETWORK, payload });
-  const second = await fetchImpl(url, { redirect: 'error', headers: { ...headers, 'X-PAYMENT': header } });
-  return { status: second.status, body: await readBody(second), payment };
+  // A transport failure after settlement must never trigger another agent.pay().
+  // Keep the bearer receipt inside the closure, out of JSON logs and model output.
+  const retryDelivery = async () => {
+    try {
+      const second = await fetchImpl(url, { redirect: 'error', headers: { ...headers, 'X-PAYMENT': header } });
+      return { status: second.status, body: await readBody(second), payment };
+    } catch (cause) {
+      const error = new Error('Payment sent. Delivery status unknown. Retry delivery without paying again.', { cause });
+      error.payment = payment;
+      error.retryDelivery = retryDelivery;
+      throw error;
+    }
+  };
+  return retryDelivery();
 }
 
 async function findApproveSig(conn, request, programId) {
