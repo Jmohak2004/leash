@@ -349,10 +349,18 @@ async function pgInit() {
   routes['/api/sol-price'].price = 0.001 * SOL;
   pg.api = createPaidApi({ conn, payTo: demo.merchant, asset: 'SOL', routes, freeRoutes });
   pg.fetch = localFetch(pg.api);
+  $('pg-check').disabled = $('pg-airdrop').disabled = false;
   await pgStatus();
 }
 
+$('pg-check').onclick = () => pgStatus();
+
 async function pgStatus() {
+  try { await checkBalance(); }
+  catch { $('pg-owner-bal').textContent = 'Devnet unavailable. Check again later.'; }
+}
+
+async function checkBalance() {
   const bal = Number(await conn.getBalance(pg.owner.publicKey, 'confirmed')) / SOL;
   $('pg-owner-bal').textContent = `balance ${bal.toFixed(3)} SOL`;
   const exists = !!(await conn.getAccountInfo(new PublicKey(pg.leash), 'confirmed'));
@@ -383,8 +391,14 @@ $('pg-airdrop').onclick = async () => {
   try {
     const sig = await conn.requestAirdrop(pg.owner.publicKey, 1 * SOL);
     toast('Airdrop requested…');
-    for (let i = 0; i < 20; i++) { await sleep(1500); const st = (await conn.getSignatureStatuses([sig])).value[0]; if (st?.confirmationStatus) break; }
-    toast('Funded.', 'ok');
+    let confirmed = false;
+    for (let i = 0; i < 20; i++) {
+      await sleep(1500);
+      const st = (await conn.getSignatureStatuses([sig])).value[0];
+      if (st?.err) throw new Error('Airdrop failed');
+      if (['confirmed','finalized'].includes(st?.confirmationStatus)) { confirmed = true; break; }
+    }
+    toast(confirmed ? 'Funded.' : 'Still pending. Check balance before requesting again.', confirmed ? 'ok' : 'warn');
   } catch (e) {
     toast('Devnet faucet is rate-limited. Use faucet.solana.com with the owner address.', 'bad');
   }
@@ -398,6 +412,10 @@ $('pg-create').onclick = async () => {
   const cap = Math.round(Number($('pg-cap').value) * SOL);
   const deposit = Math.round(Number($('pg-deposit').value) * SOL);
   try {
+    if (![perTx, cap, deposit].every(n => Number.isSafeInteger(n) && n > 0) || cap < perTx)
+      throw new Error('Use positive amounts and a budget at least as large as the automatic limit.');
+    const balance = Number(await conn.getBalance(pg.owner.publicKey, 'confirmed'));
+    if (balance < deposit + 0.02 * SOL) throw new Error('Reserve 0.02 SOL above your deposit for rent, fees and agent gas.');
     const r = await new LeashOwner({ conn, owner: pg.owner }).create({
       agent: pg.agent.publicKey,
       policy: { perTx, periodCap: cap, periodSecs: 3600, tripwire: $('pg-trip').checked, allow: [demo.merchant] },

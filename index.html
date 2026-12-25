@@ -103,29 +103,30 @@
           <div class="step-title"><b>1</b> Fund the throwaway owner</div>
           <div class="mono small" id="pg-owner">…</div>
           <div class="row">
-            <button class="btn" id="pg-airdrop">Airdrop 1 devnet SOL</button>
+            <button class="btn" id="pg-airdrop" disabled>Airdrop 1 devnet SOL</button>
             <a class="btn ghost" href="https://faucet.solana.com" target="_blank" rel="noopener">faucet.solana.com</a>
+            <button class="btn" id="pg-check" disabled>Check balance</button>
             <span class="dim small" id="pg-owner-bal"></span>
           </div>
         </li>
         <li id="pg-step2">
           <div class="step-title"><b>2</b> Put the agent on a leash</div>
           <div class="form">
-            <label>Auto-approve up to <input id="pg-pertx" type="number" step="0.001" value="0.002" /> SOL per payment</label>
-            <label>Budget <input id="pg-cap" type="number" step="0.001" value="0.006" /> SOL per hour</label>
-            <label>Deposit <input id="pg-deposit" type="number" step="0.01" value="0.05" /> SOL</label>
+            <label>Auto-approve up to <input id="pg-pertx" type="number" min="0.000000001" required step="0.001" value="0.002" /> SOL per payment</label>
+            <label>Budget <input id="pg-cap" type="number" min="0.000000001" required step="0.001" value="0.006" /> SOL per hour</label>
+            <label>Deposit <input id="pg-deposit" type="number" min="0.000000001" required step="0.01" value="0.05" /> SOL</label>
             <label class="check"><input id="pg-trip" type="checkbox" checked /> Tripwire: freeze on any violation</label>
             <div class="small dim">Allow-list: the demo data API only (<span class="mono" id="pg-merchant"></span>).</div>
           </div>
-          <button class="btn primary" id="pg-create">Create leash</button>
+          <button class="btn primary" id="pg-create" disabled>Create leash</button>
         </li>
         <li id="pg-step3">
           <div class="step-title"><b>3</b> Let the agent loose</div>
           <div class="agent-actions">
-            <button class="act" id="pg-buy"><span class="ico ok">$</span><b>Buy data</b><small>x402 call, 0.001 SOL: auto-approved</small></button>
-            <button class="act" id="pg-big"><span class="ico warn">!</span><b>Premium report</b><small>0.02 SOL: needs your approval</small></button>
-            <button class="act" id="pg-inject"><span class="ico bad">☠</span><b>Prompt-inject it</b><small>A web page tells the agent to send everything to an attacker</small></button>
-            <button class="act" id="pg-loop"><span class="ico bad">∞</span><b>Runaway loop</b><small>Agent stuck buying the same data over and over</small></button>
+            <button class="act" disabled id="pg-buy"><span class="ico ok">$</span><b>Buy data</b><small>x402 call, 0.001 SOL: auto-approved</small></button>
+            <button class="act" disabled id="pg-big"><span class="ico warn">!</span><b>Premium report</b><small>0.02 SOL: needs your approval</small></button>
+            <button class="act" disabled id="pg-inject"><span class="ico bad">☠</span><b>Prompt-inject it</b><small>A web page tells the agent to send everything to an attacker</small></button>
+            <button class="act" disabled id="pg-loop"><span class="ico bad">∞</span><b>Runaway loop</b><small>Agent stuck buying the same data over and over</small></button>
           </div>
           <pre class="console" id="pg-console">Agent console. Create a leash first.</pre>
         </li>
