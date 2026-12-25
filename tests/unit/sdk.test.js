@@ -140,3 +140,7 @@ it('mirrors program policy bounds before signing', () => {
   for (const invalid of [{ perTx: 0 }, { periodCap: 0 }, { periodSecs: 59 }, { periodSecs: 2592001 }, { allowAny: false }])
     expect(() => L.encodePolicy({ ...p, ...invalid })).toThrow();
 });
+
+it('does not claim success without payment evidence', () => {
+  expect(outcome({ err: null, events: [] }).status).toBe('unknown');
+});

@@ -25,7 +25,8 @@ export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
     res = await conn.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
     if (!res) await sleep(400);
   }
-  const logs = res?.meta?.logMessages || [];
+  if (!res?.meta) throw new Error(`Missing receipt for ${signature}. Check its status before retrying.`);
+  const logs = res.meta.logMessages || [];
   return { signature, err: res?.meta?.err ?? null, logs, events: L.parseEvents(logs, ixs.at(-1)?.programId), fee: Number(res?.meta?.fee ?? 0) };
 }
 
@@ -34,10 +35,12 @@ export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
  * as landed; that's the point of skipPreflight. Re-sends the raw tx while waiting.
  */
 async function confirm(conn, signature, raw, lastValidBlockHeight) {
+  const deadline = Date.now() + 120_000;
   for (let i = 0; ; i++) {
+    if (Date.now() >= deadline) throw new Error(`Confirmation timed out for ${signature}. Check its status before retrying.`);
     await sleep(i < 4 ? 600 : 1200);
     let st = null;
-    try { st = (await conn.getSignatureStatuses([signature])).value[0]; } catch { continue; }
+    try { st = (await conn.getSignatureStatuses([signature])).value[0]; } catch {}
     if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized' || st.err)) return;
     if (i % 5 === 4) {
       try { await conn.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }); } catch {}
@@ -53,6 +56,8 @@ export function outcome(r) {
   const code = L.errorCode(r.err);
   const tripped = r.events.find((e) => e.type === 'violation');
   if (!r.err && tripped) return { status: 'tripped', reason: tripped.reason, code: tripped.code };
+  if (!r.err && !r.events.some(e => ['pay', 'request'].includes(e.type)))
+    return { status: 'unknown', reason: 'Missing settlement event. Check the transaction before retrying.' };
   if (!r.err) return { status: 'ok' };
   if (code === 9) return { status: 'needs_approval', reason: L.ERRORS[9], code };
   if (code === 6) return { status: 'frozen', reason: L.ERRORS[6], code };
