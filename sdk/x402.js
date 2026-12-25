@@ -97,6 +97,8 @@ export async function verifyPayment(conn, { payload, payTo, amount, asset, refer
   return { ok: false, reason: 'no Leash payment event for this reference' };
 }
 
+const queryKey = query => JSON.stringify(Object.entries(query).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+
 // ------------------------------------------------------------------ server
 
 /**
@@ -114,11 +116,11 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
     const route = routes[path];
     if (!route || method !== 'GET') return { status: 404, headers: {}, body: { error: 'not found' } };
     const now = Date.now();
-    for (const [k, v] of open) if (v.expires < now) open.delete(k);
+    for (const [k, v] of open) if (v.expires <= now) open.delete(k);
 
     if (!h['x-payment']) {
       const reference = randomHex();
-      open.set(reference, { path, expires: now + ttlMs });
+      open.set(reference, { path, query: queryKey(query), expires: now + ttlMs });
       return {
         status: 402,
         headers: { 'content-type': 'application/json' },
@@ -138,9 +140,12 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
     try { pay = decodeHeader(h['x-payment']); } catch { return { status: 400, headers: {}, body: { error: 'bad X-PAYMENT header' } }; }
     const payload = pay.payload || {};
     const ch = open.get(payload.reference);
-    if (!ch || ch.path !== path) return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
+    if (!ch || ch.path !== path || ch.query !== queryKey(query)) return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
     if (used.has(payload.signature)) return { status: 402, headers: {}, body: { error: 'payment already used' } };
     const v = await verifyPayment(conn, { payload, payTo, amount: route.price, asset, reference: payload.reference, programId });
+    // Verification yields to other requests. Claim both identifiers synchronously.
+    if (open.get(payload.reference) !== ch || used.has(payload.signature) || Date.now() >= ch.expires)
+      return { status: 402, headers: {}, body: { error: 'payment already used or expired' } };
     if (!v.ok) return { status: 402, headers: {}, body: { error: v.reason } };
     used.add(payload.signature);
     open.delete(payload.reference);
