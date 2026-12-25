@@ -18,7 +18,7 @@
     "demo:setup": "node scripts/demo-setup.mjs"
   },
   "engines": {
-    "node": ">=20.18.0"
+    "node": ">=24.0.0"
   },
   "dependencies": {
     "@solana/web3.js": "^3.2.1"

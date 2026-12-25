@@ -88,7 +88,7 @@ Every payment, approval, tripwire and refused attempt by the demo agent is visib
 
 ## Run it
 
-Requirements: Node 20+, and the Rust/Solana toolchain (`cargo build-sbf`) for the program.
+Requirements: Node 24+, and the Rust/Solana toolchain (`cargo build-sbf`) for the program.
 
 ```bash
 npm install
