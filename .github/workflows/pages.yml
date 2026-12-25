@@ -27,7 +27,7 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          # Optional: a keyed devnet RPC (e.g. Helius) as the first endpoint. Public ones are the fallback.
+          # Public in the bundle. Only use browser-safe, origin-restricted devnet RPC URLs.
           VITE_RPC: ${{ vars.LEASH_RPC_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
