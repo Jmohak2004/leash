@@ -152,11 +152,12 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
     if (!v.ok) return { status: 402, headers: {}, body: { error: v.reason } };
     if (!store.claim(payload.reference, terms, payload.signature, Date.now(), ttlMs))
       return { status: 402, headers: {}, body: { error: 'payment already used or expired' } };
-    log.push({ path, signature: payload.signature, amount: v.amount, kind: v.kind, at: now });
+    const receipt = { path, signature: payload.signature, amount: v.amount, kind: v.kind, at: Date.now() };
+    log.push(receipt);
     if (log.length > maxLog) log.shift();
     const body = await route.handler(query);
     return {
-      status: 200,
+      status: 200, receipt,
       headers: { 'content-type': 'application/json', 'x-payment-response': encodeHeader({ success: true, transaction: payload.signature, network: NETWORK }) },
       body,
     };
