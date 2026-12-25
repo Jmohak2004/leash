@@ -127,3 +127,7 @@ describe('failoverFetch', () => {
     expect(await (await failoverFetch(['a', 'b'], { baseFetch })('x', {})).json()).toEqual({ ok: 1 });
   });
 });
+
+it.each([-1, 0.01, NaN, 2 ** 53, 2n ** 64n])('rejects invalid base units %s', (amount) => {
+  expect(() => L.withdrawIx({ owner: L.SOL, leash: L.SOL, amount })).toThrow(RangeError);
+});

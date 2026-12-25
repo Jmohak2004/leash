@@ -44,7 +44,14 @@ const enc = new TextEncoder();
 
 // ------------------------------------------------------------------ bytes
 
-const u64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(v), true); return b; };
+function unsigned(v) {
+  if (typeof v !== 'bigint' && !Number.isSafeInteger(v)) throw new RangeError('Use a safe integer or bigint');
+  const n = BigInt(v);
+  if (n < 0n || n > 0xffffffffffffffffn) throw new RangeError('Outside u64 range');
+  return n;
+}
+
+const u64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, unsigned(v), true); return b; };
 const i64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigInt64(0, BigInt(v), true); return b; };
 const cat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 const rdU64 = (d, o) => new DataView(d.buffer, d.byteOffset).getBigUint64(o, true);
