@@ -105,20 +105,28 @@ const queryKey = query => JSON.stringify(Object.entries(query).sort(([a], [b]) =
  * A framework-free paid API. routes: { '/path': { price, description, handler(query) } }.
  * Returns `handle({ method, path, query, headers })` → { status, headers, body }.
  */
-export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRAM_ID, ttlMs = 10 * 60_000, freeRoutes = {} }) {
+export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRAM_ID, ttlMs = 10 * 60_000, freeRoutes = {}, maxOpen = 4096, maxLog = 500 }) {
   const open = new Map(); // reference → { path, expires }
-  const used = new Set(); // redeemed signatures
+  const used = new Map();
+  for (const n of [maxOpen, maxLog, ttlMs, ...Object.values(routes).map(r => r.price)])
+    if (!Number.isSafeInteger(n) || n <= 0) throw new RangeError('Expected a positive safe integer');
   const log = [];
 
   async function handle({ method = 'GET', path, query = {}, headers = {} }) {
     const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
-    if (freeRoutes[path]) return { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: await freeRoutes[path](query) };
+    if (method !== 'GET') return { status: 405, headers: { allow: 'GET' }, body: { error: 'GET required' } };
+    if (Object.hasOwn(freeRoutes, path)) return { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: await freeRoutes[path](query) };
     const route = routes[path];
-    if (!route || method !== 'GET') return { status: 404, headers: {}, body: { error: 'not found' } };
+    if (!Object.hasOwn(routes, path)) return { status: 404, headers: {}, body: { error: 'not found' } };
     const now = Date.now();
+    for (const [sig, expiry] of used) {
+      if (expiry > now) break;
+      used.delete(sig);
+    }
     for (const [k, v] of open) if (v.expires <= now) open.delete(k);
 
     if (!h['x-payment']) {
+      if (open.size >= maxOpen) return { status: 429, headers: {}, body: { error: 'challenge capacity reached' } };
       const reference = randomHex();
       open.set(reference, { path, query: queryKey(query), expires: now + ttlMs });
       return {
@@ -138,7 +146,7 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
 
     let pay;
     try { pay = decodeHeader(h['x-payment']); } catch { return { status: 400, headers: {}, body: { error: 'bad X-PAYMENT header' } }; }
-    const payload = pay.payload || {};
+    const payload = pay?.payload || {};
     const ch = open.get(payload.reference);
     if (!ch || ch.path !== path || ch.query !== queryKey(query)) return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
     if (used.has(payload.signature)) return { status: 402, headers: {}, body: { error: 'payment already used' } };
@@ -147,9 +155,10 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
     if (open.get(payload.reference) !== ch || used.has(payload.signature) || Date.now() >= ch.expires)
       return { status: 402, headers: {}, body: { error: 'payment already used or expired' } };
     if (!v.ok) return { status: 402, headers: {}, body: { error: v.reason } };
-    used.add(payload.signature);
+    used.set(payload.signature, Date.now() + ttlMs);
     open.delete(payload.reference);
     log.push({ path, signature: payload.signature, amount: v.amount, kind: v.kind, at: now });
+    if (log.length > maxLog) log.shift();
     const body = await route.handler(query);
     return {
       status: 200,

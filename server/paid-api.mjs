@@ -14,11 +14,13 @@ const PORT = Number(process.env.PORT || 4020);
 const { routes, freeRoutes } = demoRoutes({ attacker: demo.attacker });
 const api = createPaidApi({ conn: conn(), payTo: demo.merchant, asset: demo.mint, routes, freeRoutes, programId: new PublicKey(demo.program) });
 
-const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'x-payment-response' };
+const cors = { 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'x-payment-response' };
 
 http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-  const u = new URL(req.url, `http://localhost:${PORT}`);
+  let u;
+  try { u = new URL(req.url, `http://localhost:${PORT}`); }
+  catch { res.writeHead(400, cors); return res.end(); }
   if (u.pathname === '/log') { res.writeHead(200, { ...cors, 'content-type': 'application/json' }); return res.end(JSON.stringify(api.log)); }
   try {
     const before = api.log.length;
@@ -31,6 +33,6 @@ http.createServer(async (req, res) => {
     res.end(body);
   } catch (e) {
     res.writeHead(500, cors);
-    res.end(JSON.stringify({ error: e.message }));
+    res.end(JSON.stringify({ error: 'Merchant unavailable' }));
   }
-}).listen(PORT, () => console.log(`paid API on http://localhost:${PORT}  merchant ${demo.merchant}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`paid API on http://localhost:${PORT}  merchant ${demo.merchant}`));
