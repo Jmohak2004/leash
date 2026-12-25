@@ -207,9 +207,10 @@ export function decodeRequest(data) {
   };
 }
 
-export async function fetchLeash(conn, leash) {
+export async function fetchLeash(conn, leash, programId = PROGRAM_ID) {
   const info = await conn.getAccountInfo(pk(leash), 'confirmed');
   if (!info) return null;
+  if (!info.owner.equals(programId)) throw new Error('Unexpected leash program owner');
   return { ...decodeLeash(info.data), address: pk(leash).toBase58(), lamports: Number(info.lamports) };
 }
 

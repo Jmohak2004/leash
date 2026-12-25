@@ -75,7 +75,7 @@ export class LeashAgent {
   }
 
   async status() {
-    this._state = await L.fetchLeash(this.conn, this.leash);
+    this._state = await L.fetchLeash(this.conn, this.leash, this.programId);
     if (!this._state) throw new Error(`no leash at ${this.leash.toBase58()}`);
     if (this._state.mint) {
       const vault = await L.ataAddress(this.leash, this._state.mint);
@@ -171,7 +171,7 @@ export class LeashOwner {
   }
 
   async _token(leash) {
-    const s = await L.fetchLeash(this.conn, leash);
+    const s = await L.fetchLeash(this.conn, leash, this.programId);
     if (!s.mint) return { s, token: null };
     return { s, token: { vault: await L.ataAddress(leash, s.mint), program: L.TOKEN_PROGRAM_ID } };
   }
@@ -188,12 +188,14 @@ export class LeashOwner {
     const { s, token } = await this._token(leash);
     const info = await this.conn.getAccountInfo(pk(request), 'confirmed');
     if (!info) throw new Error('request is gone (already decided?)');
+    if (!info.owner.equals(this.programId)) throw new Error('Unexpected request program owner');
     const q = L.decodeRequest(info.data);
+    if (q.leash !== pk(leash).toBase58()) throw new Error('Request belongs to another leash');
     return send(this.conn, [this.owner], [L.approveIx({ owner: this.owner.publicKey, leash, request, dest: q.dest, agent: s.agent, token, programId: this.programId })]);
   }
 
   async deny(leash, request) {
-    const s = await L.fetchLeash(this.conn, leash);
+    const s = await L.fetchLeash(this.conn, leash, this.programId);
     return send(this.conn, [this.owner], [L.denyIx({ owner: this.owner.publicKey, leash, request, agent: s.agent, programId: this.programId })]);
   }
 
