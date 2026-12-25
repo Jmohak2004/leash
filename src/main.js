@@ -506,3 +506,25 @@ async function boot() {
   }
 }
 boot().catch(() => { $('sync').textContent = 'Demo configuration unavailable. Reload to try again.'; });
+
+import { initial, simulate } from './simulator.js';
+
+let simulation = initial;
+function renderSimulation() {
+  const { balance, spent, message, pending, frozen } = simulation;
+  $('sim-balance').textContent = '$' + (balance / 100).toFixed(2);
+  $('sim-spend').textContent = `$${spent / 100} / $5`;
+  $('sim-fill').style.width = spent / 5 + '%';
+  $('sim-message').textContent = message;
+  $('sim-decision').hidden = !pending || frozen;
+  $('sim-state').textContent = frozen ? 'Vault frozen' : pending ? 'Awaiting owner' : 'Vault active';
+  $('lab').classList.toggle('locked', frozen);
+}
+
+$('lab').onclick = event => {
+  const action = event.target.closest('[data-sim]')?.dataset.sim;
+  if (!action) return;
+  simulation = simulate(simulation, action);
+  renderSimulation();
+};
+renderSimulation();

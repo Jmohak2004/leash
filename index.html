@@ -13,8 +13,9 @@
   <header class="top">
     <a class="brand" href="./"><span class="logo">⟳</span> Leash</a>
     <nav>
+      <a href="#lab">Simulator</a>
       <a href="#monitor">Monitor</a>
-      <a href="#playground">Try it</a>
+      <a href="#playground">Playground</a>
       <a href="#how">How it works</a>
       <a href="https://github.com/Jmohak2004/leash" target="_blank" rel="noopener">GitHub</a>
     </nav>
@@ -23,27 +24,42 @@
 
   <section class="hero">
     <div class="hero-text">
-      <h1>Your AI agent has a wallet.<br /><span class="accent">Put it on a leash.</span></h1>
-      <p class="lede">
-        Agents now pay for APIs, data and compute on their own (x402). One prompt injection or one leaked key
-        and the wallet is gone. Leash is a Solana program that holds the agent's money and enforces the
-        owner's rules <b>on-chain</b>, on every payment: budgets, allow-lists, human approval, and a
-        <b>tripwire</b> that freezes the vault the moment the agent misbehaves.
-      </p>
+      <div class="eyebrow accent">Solana &nbsp; / &nbsp; Agent wallet firewall</div>
+      <h1>Give your agent<br />a wallet <span class="accent">with limits.</span></h1>
+      <p class="lede">Set a budget, choose who gets paid and review large purchases. If your agent tries to pay a stranger, Leash can freeze the vault on-chain.</p>
       <div class="hero-cta">
-        <a class="btn primary" href="#playground">Attack your own agent →</a>
-        <a class="btn ghost" href="#monitor">Watch the live demo leash</a>
+        <a class="btn primary" href="#playground">Try on devnet ↗</a>
+        <a class="btn ghost" href="#monitor">Inspect activity ↓</a>
       </div>
     </div>
-    <div class="hero-stats" id="hero-stats">
-      <div class="small dim">Live demo agent on devnet:</div>
-      <div class="stat"><span class="k">Attacker got</span><span class="v" id="hs-stolen">–</span></div>
-      <div class="stat"><span class="k">Paid for data</span><span class="v" id="hs-spent">-</span></div>
-      <div class="stat"><span class="k">Attacks stopped</span><span class="v" id="hs-blocked">-</span></div>
-    </div>
+    <section class="card lab" id="lab" aria-label="Vault simulator">
+      <div class="card-head"><span class="eyebrow">Simulation · No wallet</span><button class="btn sm" data-sim="reset">↺ Reset</button></div>
+      <div class="vault">
+        <svg width="74" height="80" viewBox="0 0 74 80" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M37 3 69 15V36Q69 60 37 77Q5 60 5 36V15Z" fill="currentColor" fill-opacity=".09" stroke-width="2"/>
+          <path d="M37 11 62 20V36Q62 56 37 69Q12 56 12 36V20Z" stroke-dasharray="2 3"/>
+          <path d="m25 38 8 8 16-17" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div><div id="sim-state" class="eyebrow">Vault active</div><strong id="sim-balance">$10.00</strong></div>
+      </div>
+      <div class="budget-label"><span>Daily automatic spend</span><span id="sim-spend">$0 / $5</span></div>
+      <div class="bar"><div class="fill" id="sim-fill"></div></div>
+      <div class="row">
+        <button class="btn" data-sim="quote">Buy $1 quote</button>
+        <button class="btn" data-sim="report">$3 report</button>
+        <button class="btn danger" data-sim="attack">Try a drain</button>
+      </div>
+      <p id="sim-message" role="status"></p>
+      <div class="row" id="sim-decision" hidden><button class="btn primary" data-sim="approve">Approve $3</button><button class="btn" data-sim="deny">Deny</button></div>
+    </section>
   </section>
 
   <main>
+    <div class="hero-stats" id="hero-stats" aria-label="Public demo on devnet">
+      <div class="stat"><span class="k">Demo vault spent</span><span class="v" id="hs-spent">–</span></div>
+      <div class="stat"><span class="k">Tripwire freezes</span><span class="v" id="hs-blocked">–</span></div>
+      <div class="stat"><span class="k">Attacker test balance</span><span class="v" id="hs-stolen">–</span></div>
+    </div>
     <section id="monitor">
       <div class="card-head"><h2>Devnet monitor</h2><button id="retry" class="btn sm">Refresh</button></div>
       <p id="sync" role="status" class="small dim">Connecting to Solana devnet…</p>
