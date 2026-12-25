@@ -236,3 +236,6 @@ input[type='number'] { width: 90px; }
 @media(prefers-reduced-motion: reduce) {
   *, html { animation: none !important; transition: none !important; scroll-behavior: auto; }
 }
+
+/* Leave room for the sticky navigation when focusing controls. */
+html { scroll-padding-top: 105px; }
