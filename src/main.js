@@ -24,7 +24,7 @@ let demo = null;
 let leashAddr = null;
 let asset = { symbol: 'SOL', decimals: 9, usd: false };
 let state = null;
-const txCache = new Map(); // signature → activity row
+let txCache = new Map(); // signature → activity row
 let lastReqs = [];
 let lastActs = null; // null = not loaded yet
 
@@ -79,11 +79,11 @@ async function rememberOwner(kp) {
 // ------------------------------------------------------------------ data
 
 async function loadAsset(s) {
-  if (!s.mint) { asset = { symbol: 'SOL', decimals: 9, usd: false }; return; }
+  if (!s.mint) return { symbol: 'SOL', decimals: 9, usd: false };
   const info = await conn.getAccountInfo(new PublicKey(s.mint), 'confirmed');
   const decimals = info ? info.data[44] : 6;
   const isDemoUsdc = demo && s.mint === demo.mint;
-  asset = { symbol: isDemoUsdc ? 'USDC' : 'tokens', decimals, usd: isDemoUsdc };
+  return { symbol: isDemoUsdc ? 'USDC' : 'tokens', decimals, usd: isDemoUsdc };
 }
 
 async function balanceOf(s) {
@@ -95,8 +95,8 @@ async function balanceOf(s) {
   return Math.max(0, s.lamports - rent);
 }
 
-async function activity() {
-  const sigs = await conn.getSignaturesForAddress(new PublicKey(leashAddr), { limit: 25 }, 'confirmed');
+async function activity(address, txCache) {
+  const sigs = await conn.getSignaturesForAddress(new PublicKey(address), { limit: 25 }, 'confirmed');
   // Public RPCs throttle getTransaction hard: fetch at most 12 new ones per refresh, in small
   // paced batches; the rest arrive on the next rounds (the cache keeps what we have).
   const missing = sigs.filter((s) => !txCache.has(s.signature)).map((s) => s.signature).slice(0, 12);
@@ -119,18 +119,44 @@ async function activity() {
   return sigs.map((s) => txCache.get(s.signature)).filter(Boolean);
 }
 
+let generation = 0;
+$('retry').onclick = () => refresh();
+
 async function refresh() {
-  const s = await L.fetchLeash(conn, leashAddr);
-  if (!s) { $('leash-addr').textContent = `${leashAddr} (not found)`; return; }
-  if (!state || state.mint !== s.mint) await loadAsset(s);
-  s.balance = await balanceOf(s);
-  state = s;
-  render(s, lastReqs, lastActs); // show the leash right away; requests and history follow
-  lastReqs = await L.fetchRequests(conn, leashAddr);
-  render(s, lastReqs, lastActs);
-  lastActs = await activity();
-  render(s, lastReqs, lastActs);
-  heroStats().catch(() => {});
+  const run = ++generation;
+  const address = leashAddr;
+  if (!address) return;
+  const current = () => run === generation && address === leashAddr;
+  $('retry').disabled = true;
+  try {
+    const s = await L.fetchLeash(conn, address);
+    if (!current()) return;
+    if (!s) throw new Error('Leash not found');
+    const currency = await loadAsset(s);
+    s.balance = await balanceOf(s);
+    if (!current()) return;
+    asset = currency;
+    state = s;
+    $('panels').hidden = false;
+    render(s, lastReqs, lastActs);
+    $('sync').textContent = 'Vault loaded. Checking approvals and history…';
+    const reqs = await L.fetchRequests(conn, address);
+    if (!current()) return;
+    lastReqs = reqs;
+    render(s, lastReqs, lastActs);
+    const acts = await activity(address, txCache);
+    if (!current()) return;
+    lastActs = acts;
+    render(s, lastReqs, lastActs);
+    $('sync').textContent = 'Updated ' + new Date().toLocaleTimeString() + ' · Confirmed on Solana devnet';
+    heroStats().catch(() => {});
+  } catch {
+    if (current()) $('sync').textContent = state
+      ? 'Refresh incomplete. Displayed data may be stale. Retrying automatically.'
+      : 'Cannot load this devnet vault. Check the address or try the simulator while we reconnect.';
+  } finally {
+    if (current()) $('retry').disabled = false;
+  }
 }
 
 // The hero numbers always describe the public demo leash (USDC), whatever is being watched.
@@ -342,7 +368,8 @@ function watch(addr) {
   if (leashAddr === addr) return;
   leashAddr = addr;
   state = null;
-  txCache.clear();
+  txCache = new Map();
+  $('panels').hidden = true;
   lastReqs = [];
   lastActs = null;
   const u = new URL(location.href);
@@ -456,8 +483,8 @@ async function boot() {
   leashAddr = new URLSearchParams(location.search).get('leash') || demo.leash;
   pgInit().catch((e) => console.warn('playground', e));
   for (;;) {
-    if (!document.hidden) await refresh().catch((e) => console.warn('refresh', e));
+    if (!document.hidden && !$('retry').disabled) await refresh().catch((e) => console.warn('refresh', e));
     await sleep(5000);
   }
 }
-boot();
+boot().catch(() => { $('sync').textContent = 'Demo configuration unavailable. Reload to try again.'; });

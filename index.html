@@ -37,14 +37,17 @@
     </div>
     <div class="hero-stats" id="hero-stats">
       <div class="small dim">Live demo agent on devnet:</div>
-      <div class="stat"><span class="k">Attacker got</span><span class="v" id="hs-stolen">$0.00</span></div>
+      <div class="stat"><span class="k">Attacker got</span><span class="v" id="hs-stolen">–</span></div>
       <div class="stat"><span class="k">Paid for data</span><span class="v" id="hs-spent">-</span></div>
       <div class="stat"><span class="k">Attacks stopped</span><span class="v" id="hs-blocked">-</span></div>
     </div>
   </section>
 
   <main>
-    <section id="monitor" class="panel-grid">
+    <section id="monitor">
+      <div class="card-head"><h2>Devnet monitor</h2><button id="retry" class="btn sm">Refresh</button></div>
+      <p id="sync" role="status" class="small dim">Connecting to Solana devnet…</p>
+      <div class="panel-grid" id="panels" hidden>
       <div class="card leash-card" id="leash-card">
         <div class="card-head">
           <div>
@@ -81,8 +84,9 @@
       <div class="card">
         <div class="card-head"><div class="eyebrow">Waiting for the owner</div><span class="count" id="req-count">0</span></div>
         <div id="requests" class="requests"><div class="empty">No pending approvals.</div></div>
-        <div class="card-head feed-head"><div class="eyebrow">Every attempt, on-chain</div><span class="live"><i></i>live</span></div>
+        <div class="card-head feed-head"><div class="eyebrow">Recent transactions</div><span class="small dim">Latest 25</span></div>
         <ol id="feed" class="feed"><li class="empty">Loading activity…</li></ol>
+      </div>
       </div>
     </section>
 
