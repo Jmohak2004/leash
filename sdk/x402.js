@@ -9,6 +9,7 @@
 // Payments above the leash's auto-approve limit go through a human: the client files an
 // approval request (with the reference), waits for the owner, and presents both signatures.
 import { PublicKey } from '@solana/web3.js';
+import { memoryChallenges } from './challenges.js';
 import * as L from './leash.js';
 
 export const NETWORK = 'solana-devnet';
@@ -105,9 +106,7 @@ const queryKey = query => JSON.stringify(Object.entries(query).sort(([a], [b]) =
  * A framework-free paid API. routes: { '/path': { price, description, handler(query) } }.
  * Returns `handle({ method, path, query, headers })` → { status, headers, body }.
  */
-export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRAM_ID, ttlMs = 10 * 60_000, freeRoutes = {}, maxOpen = 4096, maxLog = 500 }) {
-  const open = new Map(); // reference → { path, expires }
-  const used = new Map();
+export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRAM_ID, ttlMs = 10 * 60_000, freeRoutes = {}, maxOpen = 4096, maxLog = 500, store = memoryChallenges() }) {
   for (const n of [maxOpen, maxLog, ttlMs, ...Object.values(routes).map(r => r.price)])
     if (!Number.isSafeInteger(n) || n <= 0) throw new RangeError('Expected a positive safe integer');
   const log = [];
@@ -119,16 +118,13 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
     const route = routes[path];
     if (!Object.hasOwn(routes, path)) return { status: 404, headers: {}, body: { error: 'not found' } };
     const now = Date.now();
-    for (const [sig, expiry] of used) {
-      if (expiry > now) break;
-      used.delete(sig);
-    }
-    for (const [k, v] of open) if (v.expires <= now) open.delete(k);
+    store.prune(now);
+    const terms = JSON.stringify([NETWORK, programId.toBase58(), asset, payTo, route.price, path, queryKey(query)]);
 
     if (!h['x-payment']) {
-      if (open.size >= maxOpen) return { status: 429, headers: {}, body: { error: 'challenge capacity reached' } };
       const reference = randomHex();
-      open.set(reference, { path, query: queryKey(query), expires: now + ttlMs });
+      if (!store.issue(reference, terms, now + ttlMs, maxOpen))
+        return { status: 429, headers: {}, body: { error: 'challenge capacity reached' } };
       return {
         status: 402,
         headers: { 'content-type': 'application/json' },
@@ -147,16 +143,15 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
     let pay;
     try { pay = decodeHeader(h['x-payment']); } catch { return { status: 400, headers: {}, body: { error: 'bad X-PAYMENT header' } }; }
     const payload = pay?.payload || {};
-    const ch = open.get(payload.reference);
-    if (!ch || ch.path !== path || ch.query !== queryKey(query)) return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
-    if (used.has(payload.signature)) return { status: 402, headers: {}, body: { error: 'payment already used' } };
+    if (typeof payload.reference !== 'string' || !store.matches(payload.reference, terms, now))
+      return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
+    if (typeof payload.signature !== 'string' || !payload.signature ||
+        (payload.requestSignature != null && typeof payload.requestSignature !== 'string'))
+      return { status: 400, headers: {}, body: { error: 'invalid signature' } };
     const v = await verifyPayment(conn, { payload, payTo, amount: route.price, asset, reference: payload.reference, programId });
-    // Verification yields to other requests. Claim both identifiers synchronously.
-    if (open.get(payload.reference) !== ch || used.has(payload.signature) || Date.now() >= ch.expires)
-      return { status: 402, headers: {}, body: { error: 'payment already used or expired' } };
     if (!v.ok) return { status: 402, headers: {}, body: { error: v.reason } };
-    used.set(payload.signature, Date.now() + ttlMs);
-    open.delete(payload.reference);
+    if (!store.claim(payload.reference, terms, payload.signature, Date.now(), ttlMs))
+      return { status: 402, headers: {}, body: { error: 'payment already used or expired' } };
     log.push({ path, signature: payload.signature, amount: v.amount, kind: v.kind, at: now });
     if (log.length > maxLog) log.shift();
     const body = await route.handler(query);
