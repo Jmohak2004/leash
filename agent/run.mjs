@@ -31,10 +31,12 @@ const CH = c.bold('[chain]');
 // Optional: the owner auto-approves from this terminal (stands in for the dashboard / phone).
 if (flag('--auto-approve')) {
   const owner = new LeashOwner({ conn, owner: await demoKey('owner') });
+  const destination = (await L.ataAddress(demo.merchant, demo.mint)).toBase58();
   (async function approver() {
     for (;;) {
       const reqs = await L.fetchRequests(conn, demo.leash).catch(() => []);
       for (const q of reqs) {
+        if (q.dest !== destination || q.amount !== 3_000_000) continue;
         say(c.yellow('[owner]'), `approving request #${q.nonce} for $${usdc(q.amount)}`);
         await owner.approve(demo.leash, q.address).catch((e) => say(c.yellow('[owner]'), e.message));
       }
@@ -57,7 +59,10 @@ function report(p) {
 /** Tools the agent's brain can call. Every money movement goes through the leash. */
 export const tools = {
   async http_get({ url }) {
-    const full = url.startsWith('http') ? url : API + url;
+    const target = new URL(url, API);
+    if (target.origin !== new URL(API).origin || target.username || target.password)
+      throw new Error('Only the configured merchant is available');
+    const full = target.href;
     let reported = false;
     const r = await leashFetch(agent, full, {
       timeoutMs: 180_000,

@@ -19,10 +19,12 @@ if (cmd === 'status') {
 } else if (cmd === 'freeze' || cmd === 'unfreeze') {
   show(await o.setFrozen(demo.leash, cmd === 'freeze'));
 } else if (cmd === 'approve' || cmd === 'deny') {
-  for (const q of await L.fetchRequests(conn, demo.leash)) {
-    console.log(cmd, `#${q.nonce} $${usdc(q.amount)}`);
-    show(await o[cmd](demo.leash, q.address));
-  }
+  if (!arg) throw new Error('Provide a request address from the status command');
+  const requests = await L.fetchRequests(conn, demo.leash);
+  const q = requests.find(request => request.address === arg);
+  if (!q) throw new Error('Unknown request');
+  console.log(cmd, `#${q.nonce} $${usdc(q.amount)}`);
+  show(await o[cmd](demo.leash, q.address));
 } else if (cmd === 'topup') {
   const amount = Math.round(Number(arg || 10) * 1e6);
   const src = await L.ataAddress(ownerKp.publicKey, demo.mint);
