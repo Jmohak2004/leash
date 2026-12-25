@@ -17,7 +17,17 @@ try {
   await page.setRequestInterception(true);
   page.on('request', req => req.url().startsWith(url) || req.url().startsWith('data:') ? req.continue() : req.abort());
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  const click = action => page.click('[data-sim="' + action + '"]');
+  const click = async action => {
+    const selector = '[data-sim="' + action + '"]';
+    // A sticky header may cover a button Chrome considers in the viewport.
+    await page.$eval(selector, el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.waitForFunction(sel => {
+      const el = document.querySelector(sel);
+      const rect = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }, {}, selector);
+    await page.click(selector);
+  };
   const read = id => page.$eval('#' + id, el => el.textContent);
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewport({ width, height: 900 });
