@@ -101,6 +101,15 @@
         <div class="card-head"><div class="eyebrow">Waiting for the owner</div><span class="count" id="req-count">0</span></div>
         <div id="requests" class="requests"><div class="empty">No pending approvals.</div></div>
         <div class="card-head feed-head"><div class="eyebrow">Recent transactions</div><span class="small dim">Latest 25</span></div>
+        <div class="card-head">
+          <select id="filter" aria-label="Filter activity">
+            <option value="all">All activity</option>
+            <option value="payments">Payments</option>
+            <option value="risk">Blocks and freezes</option>
+            <option value="decisions">Approval requests and decisions</option>
+          </select>
+          <button class="btn sm" id="export" disabled>Export JSON</button>
+        </div>
         <ol id="feed" class="feed"><li class="empty">Loading activity…</li></ol>
       </div>
       </div>

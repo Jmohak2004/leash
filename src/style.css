@@ -209,3 +209,5 @@ input[type='number'] { width: 90px; }
 .stat .v { font-size: 21px; }
 #monitor h2 { margin: 0; }
 @media(max-width: 900px) { .hero, .hero-stats { grid-template-columns: 1fr; } }
+
+#filter { font: inherit; padding: 7px; border-radius: 8px; max-width: 62%; background: var(--bg2); border: 1px solid var(--line); }

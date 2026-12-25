@@ -116,6 +116,8 @@ async function activity(address, txCache) {
       });
     });
   }
+  const recent = new Set(sigs.map(s => s.signature));
+  for (const key of txCache.keys()) if (!recent.has(key)) txCache.delete(key);
   return sigs.map((s) => txCache.get(s.signature)).filter(Boolean);
 }
 
@@ -270,10 +272,30 @@ function rowsFor(a) {
   });
 }
 
+const categories = {
+  payments: ['pay', 'approved', 'withdraw'],
+  risk: ['refused', 'violation', 'frozen', 'unfrozen'],
+  decisions: ['approval', 'request', 'approved', 'denied'],
+};
+$('filter').onchange = () => renderFeed(lastActs);
+$('export').onclick = () => {
+  if (!lastActs?.length || !state) return;
+  const snapshot = { network: 'devnet', program: L.PROGRAM_ID.toBase58(), vault: state.address,
+    mint: state.mint, exportedAt: new Date().toISOString(), transactions: lastActs };
+  const json = JSON.stringify(snapshot, (_, v) => typeof v === 'bigint' ? v.toString() : v, 2);
+  const link = document.createElement('a');
+  link.download = 'leash-' + state.address + '.json';
+  link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
 function renderFeed(acts) {
+  $('export').disabled = !acts?.length;
+  const category = categories[$('filter').value];
   if (!acts) { $('feed').innerHTML = '<li class="empty">Loading activity…</li>'; return; }
-  const rows = acts.flatMap((a) => rowsFor(a).map(([k, html]) => ({ k, html, a })));
-  if (!rows.length) { $('feed').innerHTML = '<li class="empty">No activity yet.</li>'; return; }
+  const rows = acts.flatMap((a) => rowsFor(a).filter(([k]) => !category || category.includes(k)).map(([k, html]) => ({ k, html, a })));
+  if (!rows.length) { $('feed').innerHTML = '<li class="empty">No matching activity.</li>'; return; }
   $('feed').innerHTML = rows.map(({ k, html, a }) => {
     const [cls, ico] = ICON[k] || ['dim', '·'];
     return `<li class="ev ${cls}"><span class="ico ${cls}">${ico}</span><span class="what">${html}</span><a class="when" href="${tx(a.signature)}" target="_blank" rel="noopener">${ago(a.time)} ↗</a></li>`;
