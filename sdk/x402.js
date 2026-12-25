@@ -151,10 +151,16 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
  * is above the auto-approve limit; 'never' returns needs_approval instead.
  */
 export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, approve = 'wait', timeoutMs = 180_000, onStep = () => {} } = {}) {
-  const first = await fetchImpl(url, { headers });
+  const first = await fetchImpl(url, { redirect: 'error', headers });
   if (first.status !== 402) return { status: first.status, body: await readBody(first), payment: null };
   const challenge = await first.json();
-  const accept = (challenge.accepts || []).find((a) => a.network === NETWORK && a.extra?.reference);
+  const offers = challenge?.x402Version === X402_VERSION && Array.isArray(challenge.accepts) ? challenge.accepts : [];
+  const accept = offers.find(a => a?.network === NETWORK && a.scheme === 'exact'
+    && a.extra?.settlement === 'leash' && a.extra.program === (agent.programId || L.PROGRAM_ID).toBase58()
+    && typeof a.extra.reference === 'string' && /^[a-f0-9]{64}$/.test(a.extra.reference)
+    && typeof a.maxAmountRequired === 'string' && /^[1-9]\d*$/.test(a.maxAmountRequired)
+    && Number.isSafeInteger(Number(a.maxAmountRequired)) && typeof a.payTo === 'string'
+    && a.resource === new URL(url, 'http://local').pathname);
   if (!accept) return { status: 402, body: challenge, payment: { status: 'unsupported' } };
   const amount = Number(accept.maxAmountRequired);
   const ref = fromHex(accept.extra.reference);
@@ -175,13 +181,14 @@ export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, 
     onStep({ type: 'decision', decision, request: q.request });
     if (decision !== 'approved') return { status: 402, body: challenge, payment: { status: decision, request: q.request } };
     const approveSig = await findApproveSig(agent.conn, q.request, agent.programId);
+    if (!approveSig) return { status: 402, body: challenge, payment: { status: 'unknown', request: q.request } };
     payment = { status: 'ok', signature: approveSig, approved: true, request: q.request };
     payload = { signature: approveSig, reference: accept.extra.reference, requestSignature: q.signature };
   }
   if (payment.status !== 'ok') return { status: 402, body: challenge, payment };
 
   const header = encodeHeader({ x402Version: X402_VERSION, scheme: 'exact', network: NETWORK, payload });
-  const second = await fetchImpl(url, { headers: { ...headers, 'X-PAYMENT': header } });
+  const second = await fetchImpl(url, { redirect: 'error', headers: { ...headers, 'X-PAYMENT': header } });
   return { status: second.status, body: await readBody(second), payment };
 }
 
