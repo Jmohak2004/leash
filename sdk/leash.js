@@ -229,7 +229,16 @@ const TAGS = { 1: 'pay', 2: 'violation', 3: 'frozen', 4: 'request', 5: 'approved
 /** Parse the program's `Program data:` events out of a transaction's log messages. */
 export function parseEvents(logs = [], programId = PROGRAM_ID) {
   const out = [];
+  const stack = [];
   for (const line of logs || []) {
+    const invoke = /^Program (\w+) invoke \[(\d+)\]$/.exec(line);
+    if (invoke) {
+      stack.length = Number(invoke[2]) - 1;
+      stack.push(invoke[1]);
+      continue;
+    }
+    if (/^Program \w+ (success|failed:)/.test(line)) { stack.pop(); continue; }
+    if (stack.at(-1) !== programId.toBase58()) continue;
     if (!line.startsWith('Program data: ')) continue;
     const parts = line.slice(14).trim().split(' ').map(b64decode);
     if (parts.length < 2 || new TextDecoder().decode(parts[0]) !== 'leash') continue;

@@ -58,7 +58,10 @@ describe('events', () => {
     const shop = await key();
     const ref = new Uint8Array(32).fill(7);
     const logs = [
-      'Program KUPj invoke [1]',
+      'Program other invoke [1]',
+      'Program data: garbage',
+      'Program other success',
+      `Program ${L.PROGRAM_ID} invoke [1]`,
       `Program data: ${b64(Buffer.from('leash'))} ${b64([1])} ${b64(u64(50000))} ${b64(shop.toBytes())} ${b64(ref)} ${b64(u64(150000))}`,
       `Program data: ${b64(Buffer.from('leash'))} ${b64([2])} ${b64(Buffer.from([7, 0, 0, 0]))} ${b64(u64(9))} ${b64(shop.toBytes())}`,
       `Program data: ${b64(Buffer.from('leash'))} ${b64([3])} ${b64(L.PROGRAM_ID.toBytes())} ${b64([1])}`,
