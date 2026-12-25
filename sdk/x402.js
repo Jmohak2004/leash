@@ -28,6 +28,15 @@ const fromHex = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)
 
 // ------------------------------------------------------------------ verification
 
+// The SDK submits one top-level Leash instruction per settlement transaction.
+function settlementAccounts(tx, programId) {
+  const msg = tx.transaction.message;
+  const keys = (msg.staticAccountKeys || msg.accountKeys).map(String);
+  const calls = (msg.compiledInstructions || msg.instructions).filter(ix => keys[ix.programIdIndex] === programId.toBase58());
+  if (calls.length !== 1) return null;
+  return Array.from(calls[0].accountKeyIndexes || calls[0].accounts, index => keys[index]);
+}
+
 function programRan(tx, programId) {
   const msg = tx.transaction.message;
   const keys = (msg.staticAccountKeys || msg.accountKeys || []).map((k) => (k.toBase58 ? k.toBase58() : String(k)));
@@ -79,7 +88,10 @@ export async function verifyPayment(conn, { payload, payTo, amount, asset, refer
   if (approved && payload.requestSignature) {
     const rq = await getTx(conn, payload.requestSignature);
     const ev = rq?.meta && !rq.meta.err ? L.parseEvents(rq.meta.logMessages, programId).find((e) => e.type === 'request') : null;
-    if (ev && ev.amount === amount && approved.amount === amount && ev.nonce === approved.nonce && ev.reference === reference && ev.to === payTo) return { ok: true, amount, kind: 'approved' };
+    const request = ev && settlementAccounts(rq, programId);
+    const approval = settlementAccounts(tx, programId);
+    if (request?.[2] && request[1] === approval?.[1] && request[2] === approval?.[2]
+      && request[3] === approved.to && approval[3] === approved.to && ev.amount === amount && approved.amount === amount && ev.nonce === approved.nonce && ev.reference === reference && ev.to === payTo) return { ok: true, amount, kind: 'approved' };
     return { ok: false, reason: 'approval does not match the request for this reference' };
   }
   return { ok: false, reason: 'no Leash payment event for this reference' };
