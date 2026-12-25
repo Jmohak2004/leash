@@ -41,9 +41,11 @@ function received(tx, payTo, asset) {
     const keys = (msg.staticAccountKeys || msg.accountKeys || []).map((k) => (k.toBase58 ? k.toBase58() : String(k)));
     const i = keys.indexOf(payTo);
     if (i < 0) return 0;
-    return Number(meta.postBalances[i]) - Number(meta.preBalances[i]);
+    const before = meta.preBalances[i], after = meta.postBalances[i];
+    if (![before, after].every(v => typeof v === 'bigint' || Number.isSafeInteger(v))) return 0n;
+    return BigInt(after) - BigInt(before);
   }
-  const amt = (list) => (list || []).filter((b) => b.owner === payTo && b.mint === asset).reduce((n, b) => n + Number(b.uiTokenAmount.amount), 0);
+  const amt = (list) => (list || []).filter((b) => b.owner === payTo && b.mint === asset).reduce((n, b) => n + BigInt(b.uiTokenAmount.amount), 0n);
   return amt(meta.postTokenBalances) - amt(meta.preTokenBalances);
 }
 
@@ -64,20 +66,20 @@ export async function verifyPayment(conn, { payload, payTo, amount, asset, refer
   if (!payload?.signature) return { ok: false, reason: 'missing signature' };
   if (payload.reference !== reference) return { ok: false, reason: 'reference does not match the challenge' };
   const tx = await getTx(conn, payload.signature);
-  if (!tx) return { ok: false, reason: 'transaction not found' };
+  if (!tx?.meta) return { ok: false, reason: 'transaction not found' };
   if (tx.meta.err) return { ok: false, reason: 'transaction failed: ' + L.explainError(tx.meta.err) };
   if (!programRan(tx, programId)) return { ok: false, reason: 'not a Leash payment' };
   const got = received(tx, payTo, asset);
   if (got < amount) return { ok: false, reason: `merchant received ${got}, price is ${amount}` };
   const events = L.parseEvents(tx.meta.logMessages, programId);
-  const pay = events.find((e) => e.type === 'pay' && e.to === payTo && e.reference === reference);
-  if (pay) return { ok: true, amount: got, kind: 'auto' };
+  const pay = events.find((e) => e.type === 'pay' && e.to === payTo && e.reference === reference && e.amount === amount);
+  if (pay) return { ok: true, amount, kind: 'auto' };
   // Human-approved: the approve tx pays; the agent's request tx carries the reference.
   const approved = events.find((e) => e.type === 'approved');
   if (approved && payload.requestSignature) {
     const rq = await getTx(conn, payload.requestSignature);
-    const ev = rq && !rq.meta.err ? L.parseEvents(rq.meta.logMessages, programId).find((e) => e.type === 'request') : null;
-    if (ev && ev.nonce === approved.nonce && ev.reference === reference && ev.to === payTo) return { ok: true, amount: got, kind: 'approved' };
+    const ev = rq?.meta && !rq.meta.err ? L.parseEvents(rq.meta.logMessages, programId).find((e) => e.type === 'request') : null;
+    if (ev && ev.amount === amount && approved.amount === amount && ev.nonce === approved.nonce && ev.reference === reference && ev.to === payTo) return { ok: true, amount, kind: 'approved' };
     return { ok: false, reason: 'approval does not match the request for this reference' };
   }
   return { ok: false, reason: 'no Leash payment event for this reference' };
