@@ -254,7 +254,7 @@ pub fn decide_pay(d: &mut [u8], amount: u64, wallet: &Pubkey, now: i64) -> Verdi
     }
     roll_window(d, now);
     let spent = rd_u64(d, SPENT);
-    if spent.saturating_add(amount) > rd_u64(d, PERIOD_CAP) {
+    if amount > rd_u64(d, PERIOD_CAP).saturating_sub(spent) {
         // A runaway loop or a slow drain: budget exhausted.
         return Verdict::Violation(LeashError::OverPeriodCap);
     }
@@ -355,6 +355,16 @@ pub fn token_fields(d: &[u8]) -> Result<(Pubkey, Pubkey, u64), ProgramError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn maximum_cap_still_checks_remaining_budget() {
+        let mut d = [0u8; layout::LEN];
+        d[layout::FLAGS] = FLAG_ALLOW_ANY;
+        wr_u64(&mut d, layout::PER_TX, 2);
+        wr_u64(&mut d, layout::PERIOD_CAP, u64::MAX);
+        wr_u64(&mut d, layout::SPENT, u64::MAX - 1);
+        assert_eq!(decide_pay(&mut d, 2, &[0; 32], 0), Verdict::Violation(LeashError::OverPeriodCap));
+    }
+
     use super::*;
 
     const OWNER: Pubkey = [1; 32];
