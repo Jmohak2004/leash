@@ -45,7 +45,10 @@ describe('SOL leash', () => {
   });
 
   it('rejects a bad policy', async () => {
-    const r = await ownerC.create({ agent: await fresh(), policy: policy([shop], { periodCap: 1 }) });
+    // Exercise the program directly, bypassing client policy validation.
+    const ix = await L.createIx({ owner: owner.publicKey, agent: await fresh(), policy: policy([shop]) });
+    new DataView(ix.data.buffer, ix.data.byteOffset).setBigUint64(41, 1n, true);
+    const r = await send(conn, [owner], [ix]);
     expect(L.errorCode(r.err)).toBe(11);
   });
 

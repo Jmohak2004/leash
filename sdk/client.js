@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * firewall blocks still lands on-chain as a failed transaction, so every attempt is auditable.
  * `signers[0]` pays the fee. Signers are web3.js Keypairs or { publicKey, signTransaction }.
  */
-export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
+export async function send(conn, signers, ixs, { units = 120_000, programId = L.PROGRAM_ID } = {}) {
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
   let tx = new Transaction({ feePayer: signers[0].publicKey, blockhash, lastValidBlockHeight });
   tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units }), ...ixs);
@@ -27,7 +27,7 @@ export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
   }
   if (!res?.meta) throw new Error(`Missing receipt for ${signature}. Check its status before retrying.`);
   const logs = res.meta.logMessages || [];
-  return { signature, err: res?.meta?.err ?? null, logs, events: L.parseEvents(logs, ixs.at(-1)?.programId), fee: Number(res?.meta?.fee ?? 0) };
+  return { signature, err: res?.meta?.err ?? null, logs, events: L.parseEvents(logs, programId), fee: Number(res?.meta?.fee ?? 0) };
 }
 
 /**
@@ -112,7 +112,7 @@ export class LeashAgent {
   async pay({ to, amount, memo = '', ref = null }) {
     const { dest, token, pre } = await this._dest(to);
     const reference = ref || (await L.reference(memo || `${Date.now()}`));
-    const r = await send(this.conn, [this.agent], [...pre, L.payIx({ agent: this.agent.publicKey, leash: this.leash, dest, amount, ref: reference, token, programId: this.programId })]);
+    const r = await send(this.conn, [this.agent], [...pre, L.payIx({ agent: this.agent.publicKey, leash: this.leash, dest, amount, ref: reference, token, programId: this.programId })], { programId: this.programId });
     this._state = null;
     return { ...outcome(r), signature: r.signature, events: r.events, reference: L.hex(reference) };
   }
@@ -126,7 +126,7 @@ export class LeashAgent {
       agent: this.agent.publicKey, leash: this.leash, nonce: s.nonce, dest, amount, ref,
       tokenProgram: s.mint ? L.TOKEN_PROGRAM_ID : null, programId: this.programId,
     });
-    const r = await send(this.conn, [this.agent], [...pre, ix]);
+    const r = await send(this.conn, [this.agent], [...pre, ix], { programId: this.programId });
     this._state = null;
     return { ...outcome(r), signature: r.signature, events: r.events, request: request.toBase58(), nonce: s.nonce };
   }
@@ -172,7 +172,7 @@ export class LeashOwner {
         ixs.push(L.tokenTransferIx({ source: src, dest: vault, owner: this.owner.publicKey, amount: deposit }));
       }
     }
-    const r = await send(this.conn, [this.owner], ixs, { units: 200_000 });
+    const r = await send(this.conn, [this.owner], ixs, { units: 200_000, programId: this.programId });
     return { ...r, leash: leash.toBase58() };
   }
 
@@ -183,11 +183,11 @@ export class LeashOwner {
   }
 
   async setFrozen(leash, frozen) {
-    return send(this.conn, [this.owner], [L.setFrozenIx({ authority: this.owner.publicKey, leash, frozen, programId: this.programId })]);
+    return send(this.conn, [this.owner], [L.setFrozenIx({ authority: this.owner.publicKey, leash, frozen, programId: this.programId })], { programId: this.programId });
   }
 
   async update(leash, policy) {
-    return send(this.conn, [this.owner], [L.updateIx({ owner: this.owner.publicKey, leash, policy, programId: this.programId })]);
+    return send(this.conn, [this.owner], [L.updateIx({ owner: this.owner.publicKey, leash, policy, programId: this.programId })], { programId: this.programId });
   }
 
   async approve(leash, request) {
@@ -197,17 +197,17 @@ export class LeashOwner {
     if (!info.owner.equals(this.programId)) throw new Error('Unexpected request program owner');
     const q = L.decodeRequest(info.data);
     if (q.leash !== pk(leash).toBase58()) throw new Error('Request belongs to another leash');
-    return send(this.conn, [this.owner], [L.approveIx({ owner: this.owner.publicKey, leash, request, dest: q.dest, agent: s.agent, token, programId: this.programId })]);
+    return send(this.conn, [this.owner], [L.approveIx({ owner: this.owner.publicKey, leash, request, dest: q.dest, agent: s.agent, token, programId: this.programId })], { programId: this.programId });
   }
 
   async deny(leash, request) {
     const s = await L.fetchLeash(this.conn, leash, this.programId);
-    return send(this.conn, [this.owner], [L.denyIx({ owner: this.owner.publicKey, leash, request, agent: s.agent, programId: this.programId })]);
+    return send(this.conn, [this.owner], [L.denyIx({ owner: this.owner.publicKey, leash, request, agent: s.agent, programId: this.programId })], { programId: this.programId });
   }
 
   async withdraw(leash, amount) {
     const { s, token } = await this._token(leash);
     const dest = s.mint ? await L.ataAddress(this.owner.publicKey, s.mint) : this.owner.publicKey;
-    return send(this.conn, [this.owner], [L.withdrawIx({ owner: this.owner.publicKey, leash, dest, amount, token, programId: this.programId })]);
+    return send(this.conn, [this.owner], [L.withdrawIx({ owner: this.owner.publicKey, leash, dest, amount, token, programId: this.programId })], { programId: this.programId });
   }
 }
