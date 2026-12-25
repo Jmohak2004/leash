@@ -234,8 +234,8 @@ const pgAgent = await Keypair.generate();
 await page.evaluateOnNewDocument((o, a) => {
   try {
     if (!sessionStorage.getItem('__seeded')) {
-      localStorage.setItem('leash.pg.owner', JSON.stringify(o));
-      localStorage.setItem('leash.pg.agent', JSON.stringify(a));
+      sessionStorage.setItem('leash.pg.owner', JSON.stringify(o));
+      sessionStorage.setItem('leash.pg.agent', JSON.stringify(a));
       sessionStorage.setItem('__seeded', '1');
     }
   } catch {}

@@ -20,8 +20,8 @@ await p.setViewport({ width: 1400, height: 1000 });
 p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 await p.goto(url, { waitUntil: 'domcontentloaded' });
 await p.evaluate((o, a) => {
-  localStorage.setItem('leash.pg.owner', JSON.stringify(o));
-  localStorage.setItem('leash.pg.agent', JSON.stringify(a));
+  sessionStorage.setItem('leash.pg.owner', JSON.stringify(o));
+  sessionStorage.setItem('leash.pg.agent', JSON.stringify(a));
 }, Array.from(owner.secretKey), Array.from(agent.secretKey));
 await p.goto(url, { waitUntil: 'domcontentloaded' });
 

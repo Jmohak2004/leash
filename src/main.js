@@ -16,8 +16,8 @@ const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const store = {
-  get(k, d = null) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  get(k, d = null) { try { const v = sessionStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
 let demo = null;
@@ -282,11 +282,13 @@ $('requests').onclick = (e) => {
 $('btn-import').onclick = async () => {
   try {
     const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse($('owner-key').value.trim())));
+    if (kp.publicKey.toBase58() !== state?.owner) return toast('This key does not match the current owner.', 'bad');
     await rememberOwner(kp);
     $('owner-key').value = '';
-    toast(kp.publicKey.toBase58() === state?.owner ? 'Owner key loaded.' : 'Key saved, but it is not this leash\'s owner.', kp.publicKey.toBase58() === state?.owner ? 'ok' : 'bad');
+    toast('Owner key loaded for this tab.', 'ok');
     refresh();
-  } catch { toast('Not a valid secret key (JSON array of 64 numbers)', 'bad'); }
+  } catch { toast('Invalid devnet key', 'bad'); }
+  finally { $('owner-key').value = ''; }
 };
 
 // ------------------------------------------------------------------ playground

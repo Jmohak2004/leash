@@ -72,8 +72,8 @@
         </div>
         <details class="owner-import" id="owner-import">
           <summary>I'm the owner (devnet key)</summary>
-          <p class="small">Paste the owner's devnet secret key (JSON array) to approve requests and use the kill switch. It stays in this browser. Devnet only.</p>
-          <textarea id="owner-key" rows="2" placeholder="[12,34,…]"></textarea>
+          <p class="small">Paste the owner's devnet secret key (JSON array) to approve requests and use the kill switch. Stored in this tab’s session. Only use disposable devnet keys.</p>
+          <textarea autocomplete="off" aria-label="Disposable devnet owner key" id="owner-key" rows="2" placeholder="[12,34,…]"></textarea>
           <button class="btn" id="btn-import">Use key</button>
         </details>
       </div>
@@ -91,7 +91,7 @@
         <div>
           <div class="eyebrow">Playground: your own leash, on devnet</div>
           <h2>Give an agent a wallet. Then try to rob it.</h2>
-          <p class="dim">A throwaway owner and agent key are created in this browser. Everything runs against the real program on devnet.</p>
+          <p class="dim">This tab holds disposable keys. Closing it can lose access. Use test SOL only. Everything runs against the real program on devnet.</p>
         </div>
       </div>
       <ol class="steps">
