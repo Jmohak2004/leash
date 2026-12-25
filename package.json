@@ -15,10 +15,11 @@
     "program:test": "cargo test --manifest-path program/Cargo.toml",
     "paid-api": "node server/paid-api.mjs",
     "agent": "node agent/run.mjs",
-    "demo:setup": "node scripts/demo-setup.mjs"
+    "demo:setup": "node scripts/demo-setup.mjs",
+    "test:browser": "node scripts/smoke.mjs"
   },
   "engines": {
-    "node": ">=20.18.0"
+    "node": ">=24.0.0"
   },
   "dependencies": {
     "@solana/web3.js": "^3.2.1"

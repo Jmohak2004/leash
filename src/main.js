@@ -7,7 +7,8 @@ import { demoRoutes } from '../server/routes.js';
 import { failoverFetch, DEVNET_ENDPOINTS } from '../sdk/rpc.js';
 
 const $ = (id) => document.getElementById(id);
-const ENDPOINTS = import.meta.env.VITE_RPC ? [import.meta.env.VITE_RPC, ...DEVNET_ENDPOINTS] : DEVNET_ENDPOINTS;
+// The other public Node fallback can reject browser preflight requests.
+const ENDPOINTS = [import.meta.env.VITE_RPC, DEVNET_ENDPOINTS[0]].filter(Boolean);
 const conn = new Connection(ENDPOINTS[0], { commitment: 'confirmed', fetch: failoverFetch(ENDPOINTS), disableRetryOnRateLimit: true });
 const BASE = import.meta.env.BASE_URL;
 const tx = (sig) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
@@ -16,15 +17,15 @@ const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const store = {
-  get(k, d = null) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  get(k, d = null) { try { const v = sessionStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
 let demo = null;
 let leashAddr = null;
 let asset = { symbol: 'SOL', decimals: 9, usd: false };
 let state = null;
-const txCache = new Map(); // signature → activity row
+let txCache = new Map(); // signature → activity row
 let lastReqs = [];
 let lastActs = null; // null = not loaded yet
 
@@ -79,11 +80,11 @@ async function rememberOwner(kp) {
 // ------------------------------------------------------------------ data
 
 async function loadAsset(s) {
-  if (!s.mint) { asset = { symbol: 'SOL', decimals: 9, usd: false }; return; }
+  if (!s.mint) return { symbol: 'SOL', decimals: 9, usd: false };
+  if (s.mint === demo.mint) return { symbol: 'USDC', decimals: demo.decimals, usd: true };
   const info = await conn.getAccountInfo(new PublicKey(s.mint), 'confirmed');
   const decimals = info ? info.data[44] : 6;
-  const isDemoUsdc = demo && s.mint === demo.mint;
-  asset = { symbol: isDemoUsdc ? 'USDC' : 'tokens', decimals, usd: isDemoUsdc };
+  return { symbol: 'tokens', decimals, usd: false };
 }
 
 async function balanceOf(s) {
@@ -95,18 +96,21 @@ async function balanceOf(s) {
   return Math.max(0, s.lamports - rent);
 }
 
-async function activity() {
-  const sigs = await conn.getSignaturesForAddress(new PublicKey(leashAddr), { limit: 25 }, 'confirmed');
-  // Public RPCs throttle getTransaction hard: fetch at most 12 new ones per refresh, in small
+async function activity(address, txCache) {
+  const sigs = await conn.getSignaturesForAddress(new PublicKey(address), { limit: 25 }, 'confirmed');
+  // Public RPCs throttle getTransaction hard: fetch at most four new ones per refresh, in small
   // paced batches; the rest arrive on the next rounds (the cache keeps what we have).
-  const missing = sigs.filter((s) => !txCache.has(s.signature)).map((s) => s.signature).slice(0, 12);
-  for (let i = 0; i < missing.length; i += 4) {
-    if (i) await sleep(350);
-    const chunk = missing.slice(i, i + 4);
-    const txs = await conn.getTransactions(chunk, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+  const missing = sigs.filter((s) => !txCache.has(s.signature)).map((s) => s.signature).slice(0, 4);
+  for (let i = 0; i < missing.length; i += 2) {
+    if (address !== leashAddr) return [];
+    if (i) await sleep(1100);
+    const chunk = missing.slice(i, i + 2);
+    const txs = await Promise.all(chunk.map(sig => conn.getTransaction(sig, {
+      commitment: 'confirmed', maxSupportedTransactionVersion: 0,
+    }).catch(() => null)));
     chunk.forEach((sig, j) => {
       const t = txs[j];
-      if (!t) return;
+      if (!t?.meta) return;
       txCache.set(sig, {
         signature: sig,
         time: t.blockTime != null ? Number(t.blockTime) : null,
@@ -116,21 +120,55 @@ async function activity() {
       });
     });
   }
-  return sigs.map((s) => txCache.get(s.signature)).filter(Boolean);
+  const recent = new Set(sigs.map(s => s.signature));
+  for (const key of txCache.keys()) if (!recent.has(key)) txCache.delete(key);
+  return sigs.map(s => txCache.get(s.signature) || {
+    signature: s.signature, time: Number(s.blockTime), events: [], incomplete: true,
+  });
 }
 
+let generation = 0;
+$('retry').onclick = () => refresh();
+
 async function refresh() {
-  const s = await L.fetchLeash(conn, leashAddr);
-  if (!s) { $('leash-addr').textContent = `${leashAddr} (not found)`; return; }
-  if (!state || state.mint !== s.mint) await loadAsset(s);
-  s.balance = await balanceOf(s);
-  state = s;
-  render(s, lastReqs, lastActs); // show the leash right away; requests and history follow
-  lastReqs = await L.fetchRequests(conn, leashAddr);
-  render(s, lastReqs, lastActs);
-  lastActs = await activity();
-  render(s, lastReqs, lastActs);
-  heroStats().catch(() => {});
+  const run = ++generation;
+  const address = leashAddr;
+  if (!address) return;
+  const current = () => run === generation && address === leashAddr;
+  $('retry').disabled = true;
+  try {
+    const s = await L.fetchLeash(conn, address);
+    if (!current()) return;
+    if (!s) throw new Error('Leash not found');
+    const currency = await loadAsset(s);
+    s.balance = await balanceOf(s);
+    if (!current()) return;
+    asset = currency;
+    state = s;
+    $('panels').hidden = false;
+    render(s, lastReqs, lastActs);
+    $('sync').textContent = 'Vault loaded. Checking approvals and history…';
+    heroStats().catch(() => {});
+    const reqs = await L.fetchRequests(conn, address).catch(() => null);
+    if (!current()) return;
+    lastReqs = reqs ?? [];
+    render(s, lastReqs, lastActs);
+    const acts = await activity(address, txCache);
+    if (!current()) return;
+    lastActs = acts;
+    render(s, lastReqs, lastActs);
+    if (!reqs) {
+      $('requests').textContent = 'Approval list unavailable. Retrying…';
+      $('req-count').textContent = '–';
+    }
+    $('sync').textContent = 'Updated ' + new Date().toLocaleTimeString() + ' · Confirmed on Solana devnet';
+  } catch {
+    if (current()) $('sync').textContent = state
+      ? 'Refresh incomplete. Displayed data may be stale. Retrying automatically.'
+      : 'Cannot load this devnet vault. Check the address or try the simulator while we reconnect.';
+  } finally {
+    if (current()) $('retry').disabled = false;
+  }
 }
 
 // The hero numbers always describe the public demo leash (USDC), whatever is being watched.
@@ -139,7 +177,7 @@ async function heroStats() {
   if (!demo || Date.now() - heroAt < 20_000) return;
   heroAt = Date.now();
   const usd = (base) => `$${(Number(base) / 10 ** demo.decimals).toFixed(2)}`;
-  const s = await L.fetchLeash(conn, demo.leash);
+  const s = state?.address === demo.leash ? state : await L.fetchLeash(conn, demo.leash);
   if (!s) return;
   $('hs-spent').textContent = usd(s.totalSpent);
   $('hs-blocked').textContent = String(s.violations);
@@ -175,7 +213,7 @@ function render(s, reqs, acts) {
   $('balance').textContent = fmt(s.balance);
   $('total-spent').textContent = fmt(s.totalSpent);
   const spent = L.spentNow(s);
-  const pct = Math.min(100, (100 * spent) / s.periodCap);
+  const pct = Math.min(100, (100 * Number(spent)) / Number(s.periodCap));
   $('budget-text').textContent = `${fmt(spent)} of ${fmt(s.periodCap)} per ${period(s.periodSecs)}`;
   $('budget-fill').style.width = `${pct}%`;
   $('budget-fill').className = `fill ${pct > 80 ? 'hot' : ''}`;
@@ -213,24 +251,21 @@ function renderRequests(reqs, isOwner) {
   if (!reqs.length) { $('requests').innerHTML = '<div class="empty">No pending approvals.</div>'; return; }
   $('requests').innerHTML = reqs.map((q) => `
     <div class="req">
-      <div><b>${fmt(q.amount)}</b> → ${label(destWallet(q))}<div class="small dim">request #${q.nonce} · ${ago(q.createdAt)}</div></div>
-      ${isOwner ? `<div class="row"><button class="btn primary sm" data-approve="${q.address}">Approve</button><button class="btn sm" data-deny="${q.address}">Deny</button></div>` : '<span class="small dim">owner only</span>'}
+      <div><b>${fmt(q.amount)}</b> → ${state.mint ? 'Token account' : 'Wallet'}
+        <a class="mono addr" href="${acct(q.dest)}" target="_blank" rel="noopener">${q.dest}</a>
+        <div class="small">Exact amount · ${String(q.amount)} base units · outside automatic budget</div><div class="small dim">request #${q.nonce} · ${ago(q.createdAt)}</div></div>
+      ${isOwner ? `<div class="row"><button class="btn primary sm" data-approve="${q.address}" ${state.frozen ? "disabled" : ""}>Approve</button><button class="btn sm" data-deny="${q.address}">Deny</button></div>` : '<span class="small dim">owner only</span>'}
     </div>`).join('');
-}
-
-// For token leashes a request stores the destination token account; show the merchant label.
-function destWallet(q) {
-  if (demo && state?.mint) return demo.merchant;
-  return q.dest;
 }
 
 const ICON = { pay: ['ok', '$'], approved: ['ok', '✓'], request: ['warn', '?'], denied: ['dim', '×'], violation: ['bad', '⚡'], frozen: ['bad', '❄'], unfrozen: ['ok', '▶'], created: ['dim', '+'], withdraw: ['dim', '↩'], policy: ['dim', '⚙'], refused: ['bad', '⛔'], approval: ['warn', '!'] };
 
 function rowsFor(a) {
+  if (a.incomplete) return [['created', 'Details unavailable · retrying']];
   if (a.error) {
     if (a.code === 9) return [['approval', `Payment above the auto-approve limit was held: approval needed`]];
     if (a.code === 6) return [['refused', `Refused: the leash is frozen`]];
-    return [['refused', `Blocked: ${a.error}`]];
+    return [['refused', `Blocked: ${escapeHtml(a.error)}`]];
   }
   return a.events.map((e) => {
     switch (e.type) {
@@ -248,10 +283,30 @@ function rowsFor(a) {
   });
 }
 
+const categories = {
+  payments: ['pay', 'approved', 'withdraw'],
+  risk: ['refused', 'violation', 'frozen', 'unfrozen'],
+  decisions: ['approval', 'request', 'approved', 'denied'],
+};
+$('filter').onchange = () => renderFeed(lastActs);
+$('export').onclick = () => {
+  if (!lastActs?.length || !state) return;
+  const snapshot = { network: 'devnet', program: L.PROGRAM_ID.toBase58(), vault: state.address,
+    mint: state.mint, exportedAt: new Date().toISOString(), transactions: lastActs };
+  const json = JSON.stringify(snapshot, (_, v) => typeof v === 'bigint' ? v.toString() : v, 2);
+  const link = document.createElement('a');
+  link.download = 'leash-' + state.address + '.json';
+  link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
 function renderFeed(acts) {
+  $('export').disabled = !acts?.length;
+  const category = categories[$('filter').value];
   if (!acts) { $('feed').innerHTML = '<li class="empty">Loading activity…</li>'; return; }
-  const rows = acts.flatMap((a) => rowsFor(a).map(([k, html]) => ({ k, html, a })));
-  if (!rows.length) { $('feed').innerHTML = '<li class="empty">No activity yet.</li>'; return; }
+  const rows = acts.flatMap((a) => rowsFor(a).filter(([k]) => !category || category.includes(k)).map(([k, html]) => ({ k, html, a })));
+  if (!rows.length) { $('feed').innerHTML = '<li class="empty">No matching activity.</li>'; return; }
   $('feed').innerHTML = rows.map(({ k, html, a }) => {
     const [cls, ico] = ICON[k] || ['dim', '·'];
     return `<li class="ev ${cls}"><span class="ico ${cls}">${ico}</span><span class="what">${html}</span><a class="when" href="${tx(a.signature)}" target="_blank" rel="noopener">${ago(a.time)} ↗</a></li>`;
@@ -282,11 +337,13 @@ $('requests').onclick = (e) => {
 $('btn-import').onclick = async () => {
   try {
     const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse($('owner-key').value.trim())));
+    if (kp.publicKey.toBase58() !== state?.owner) return toast('This key does not match the current owner.', 'bad');
     await rememberOwner(kp);
     $('owner-key').value = '';
-    toast(kp.publicKey.toBase58() === state?.owner ? 'Owner key loaded.' : 'Key saved, but it is not this leash\'s owner.', kp.publicKey.toBase58() === state?.owner ? 'ok' : 'bad');
+    toast('Owner key loaded for this tab.', 'ok');
     refresh();
-  } catch { toast('Not a valid secret key (JSON array of 64 numbers)', 'bad'); }
+  } catch { toast('Invalid devnet key', 'bad'); }
+  finally { $('owner-key').value = ''; }
 };
 
 // ------------------------------------------------------------------ playground
@@ -325,10 +382,18 @@ async function pgInit() {
   routes['/api/sol-price'].price = 0.001 * SOL;
   pg.api = createPaidApi({ conn, payTo: demo.merchant, asset: 'SOL', routes, freeRoutes });
   pg.fetch = localFetch(pg.api);
+  $('pg-check').disabled = $('pg-airdrop').disabled = false;
   await pgStatus();
 }
 
+$('pg-check').onclick = () => pgStatus();
+
 async function pgStatus() {
+  try { await checkBalance(); }
+  catch { $('pg-owner-bal').textContent = 'Devnet unavailable. Check again later.'; }
+}
+
+async function checkBalance() {
   const bal = Number(await conn.getBalance(pg.owner.publicKey, 'confirmed')) / SOL;
   $('pg-owner-bal').textContent = `balance ${bal.toFixed(3)} SOL`;
   const exists = !!(await conn.getAccountInfo(new PublicKey(pg.leash), 'confirmed'));
@@ -344,7 +409,8 @@ function watch(addr) {
   if (leashAddr === addr) return;
   leashAddr = addr;
   state = null;
-  txCache.clear();
+  txCache = new Map();
+  $('panels').hidden = true;
   lastReqs = [];
   lastActs = null;
   const u = new URL(location.href);
@@ -358,8 +424,14 @@ $('pg-airdrop').onclick = async () => {
   try {
     const sig = await conn.requestAirdrop(pg.owner.publicKey, 1 * SOL);
     toast('Airdrop requested…');
-    for (let i = 0; i < 20; i++) { await sleep(1500); const st = (await conn.getSignatureStatuses([sig])).value[0]; if (st?.confirmationStatus) break; }
-    toast('Funded.', 'ok');
+    let confirmed = false;
+    for (let i = 0; i < 20; i++) {
+      await sleep(1500);
+      const st = (await conn.getSignatureStatuses([sig])).value[0];
+      if (st?.err) throw new Error('Airdrop failed');
+      if (['confirmed','finalized'].includes(st?.confirmationStatus)) { confirmed = true; break; }
+    }
+    toast(confirmed ? 'Funded.' : 'Still pending. Check balance before requesting again.', confirmed ? 'ok' : 'warn');
   } catch (e) {
     toast('Devnet faucet is rate-limited. Use faucet.solana.com with the owner address.', 'bad');
   }
@@ -373,6 +445,10 @@ $('pg-create').onclick = async () => {
   const cap = Math.round(Number($('pg-cap').value) * SOL);
   const deposit = Math.round(Number($('pg-deposit').value) * SOL);
   try {
+    if (![perTx, cap, deposit].every(n => Number.isSafeInteger(n) && n > 0) || cap < perTx)
+      throw new Error('Use positive amounts and a budget at least as large as the automatic limit.');
+    const balance = Number(await conn.getBalance(pg.owner.publicKey, 'confirmed'));
+    if (balance < deposit + 0.02 * SOL) throw new Error('Reserve 0.02 SOL above your deposit for rent, fees and agent gas.');
     const r = await new LeashOwner({ conn, owner: pg.owner }).create({
       agent: pg.agent.publicKey,
       policy: { perTx, periodCap: cap, periodSecs: 3600, tripwire: $('pg-trip').checked, allow: [demo.merchant] },
@@ -458,8 +534,30 @@ async function boot() {
   leashAddr = new URLSearchParams(location.search).get('leash') || demo.leash;
   pgInit().catch((e) => console.warn('playground', e));
   for (;;) {
-    if (!document.hidden) await refresh().catch((e) => console.warn('refresh', e));
+    if (!document.hidden && !$('retry').disabled) await refresh().catch((e) => console.warn('refresh', e));
     await sleep(5000);
   }
 }
-boot();
+boot().catch(() => { $('sync').textContent = 'Demo configuration unavailable. Reload to try again.'; });
+
+import { initial, simulate } from './simulator.js';
+
+let simulation = initial;
+function renderSimulation() {
+  const { balance, spent, message, pending, frozen } = simulation;
+  $('sim-balance').textContent = '$' + (balance / 100).toFixed(2);
+  $('sim-spend').textContent = `$${spent / 100} / $5`;
+  $('sim-fill').style.width = spent / 5 + '%';
+  $('sim-message').textContent = message;
+  $('sim-decision').hidden = !pending || frozen;
+  $('sim-state').textContent = frozen ? 'Vault frozen' : pending ? 'Awaiting owner' : 'Vault active';
+  $('lab').classList.toggle('locked', frozen);
+}
+
+$('lab').onclick = event => {
+  const action = event.target.closest('[data-sim]')?.dataset.sim;
+  if (!action) return;
+  simulation = simulate(simulation, action);
+  renderSimulation();
+};
+renderSimulation();

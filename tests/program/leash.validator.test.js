@@ -45,7 +45,10 @@ describe('SOL leash', () => {
   });
 
   it('rejects a bad policy', async () => {
-    const r = await ownerC.create({ agent: await fresh(), policy: policy([shop], { periodCap: 1 }) });
+    // Exercise the program directly, bypassing client policy validation.
+    const ix = await L.createIx({ owner: owner.publicKey, agent: await fresh(), policy: policy([shop]) });
+    new DataView(ix.data.buffer, ix.data.byteOffset).setBigUint64(41, 1n, true);
+    const r = await send(conn, [owner], [ix]);
     expect(L.errorCode(r.err)).toBe(11);
   });
 
@@ -98,6 +101,15 @@ describe('SOL leash', () => {
     expect(r.events[0]).toMatchObject({ type: 'denied', nonce: 1 });
     expect(await bal(shop)).toBe(before);
     expect(await agent.waitForDecision(q.request, { timeoutMs: 5_000 })).toBe('denied');
+  });
+
+  it('checks updated recipients and leaves rejected requests deniable', async () => {
+    const q = await agent.requestApproval({ to: shop, amount: 0.2 * SOL });
+    expect(q.status).toBe('ok');
+    expect((await ownerC.update(leash, policy([await fresh()], { guardian: guardian.publicKey }))).err).toBeNull();
+    expect(L.errorCode((await ownerC.approve(leash, q.request)).err)).toBe(7);
+    expect((await ownerC.deny(leash, q.request)).err).toBeNull();
+    expect((await ownerC.update(leash, policy([shop], { guardian: guardian.publicKey }))).err).toBeNull();
   });
 
   it('only the agent key can pay', async () => {
@@ -258,7 +270,7 @@ describe('USDC (SPL token) leash', () => {
 
 describe('outcome()', () => {
   it('classifies results', () => {
-    expect(outcome({ err: null, events: [] }).status).toBe('ok');
+    expect(outcome({ err: null, events: [] }).status).toBe('unknown');
     expect(outcome({ err: { InstructionError: [1, { Custom: 9 }] }, events: [] }).status).toBe('needs_approval');
   });
 });

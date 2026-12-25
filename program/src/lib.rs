@@ -127,6 +127,9 @@ mod entry {
             return Ok(*dest.key());
         }
         let tp = token_program.ok_or(ProgramError::NotEnoughAccountKeys)?;
+        if tp.key() != &TOKEN && tp.key() != &TOKEN_2022 {
+            return Err(ProgramError::IncorrectProgramId);
+        }
         if !dest.is_owned_by(tp.key()) {
             return Err(LeashError::BadTokenAccount.into());
         }
@@ -411,6 +414,10 @@ mod entry {
         let (nonce, want_dest, amount) = close_request(program_id, leash, req, agent)?;
         if dest.key() != &want_dest {
             return Err(LeashError::RequestMismatch.into());
+        }
+        let wallet = dest_wallet(&id, dest, token_accounts(rest).map(|(_, tp)| tp))?;
+        if !l::allowed(&leash.try_borrow_data()?, &wallet) {
+            return Err(LeashError::NotAllowlisted.into());
         }
         transfer_out(&id, leash, dest, token_accounts(rest), amount)?;
         l::record_pay(&mut leash.try_borrow_mut_data()?, amount, now()?, false);

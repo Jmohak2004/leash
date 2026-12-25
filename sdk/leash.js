@@ -44,7 +44,14 @@ const enc = new TextEncoder();
 
 // ------------------------------------------------------------------ bytes
 
-const u64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(v), true); return b; };
+function unsigned(v) {
+  if (typeof v !== 'bigint' && !Number.isSafeInteger(v)) throw new RangeError('Use a safe integer or bigint');
+  const n = BigInt(v);
+  if (n < 0n || n > 0xffffffffffffffffn) throw new RangeError('Outside u64 range');
+  return n;
+}
+
+const u64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, unsigned(v), true); return b; };
 const i64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigInt64(0, BigInt(v), true); return b; };
 const cat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 const rdU64 = (d, o) => new DataView(d.buffer, d.byteOffset).getBigUint64(o, true);
@@ -92,6 +99,10 @@ export async function ataAddress(wallet, mint, tokenProgram = TOKEN_PROGRAM_ID) 
 export function encodePolicy(p) {
   const allow = (p.allow || []).map(pk);
   if (allow.length > MAX_ALLOW) throw new Error(`allow-list holds at most ${MAX_ALLOW} wallets`);
+  if (!allow.length && !p.allowAny) throw new Error('Choose recipients or explicitly enable allowAny');
+  if (!unsigned(p.perTx) || unsigned(p.periodCap) < unsigned(p.perTx)) throw new RangeError('Require 0 < perTx <= periodCap');
+  const seconds = unsigned(p.periodSecs ?? 86_400);
+  if (seconds < 60n || seconds > 2592000n) throw new RangeError('Period must be 60 seconds to 30 days');
   const flags = (p.tripwire ? FLAG_TRIPWIRE : 0) | (p.allowAny ? FLAG_ALLOW_ANY : 0);
   return cat(
     u64(p.perTx), u64(p.periodCap), i64(p.periodSecs ?? 86_400),
@@ -196,9 +207,10 @@ export function decodeRequest(data) {
   };
 }
 
-export async function fetchLeash(conn, leash) {
+export async function fetchLeash(conn, leash, programId = PROGRAM_ID) {
   const info = await conn.getAccountInfo(pk(leash), 'confirmed');
   if (!info) return null;
+  if (!info.owner.equals(programId)) throw new Error('Unexpected leash program owner');
   return { ...decodeLeash(info.data), address: pk(leash).toBase58(), lamports: Number(info.lamports) };
 }
 
@@ -217,7 +229,16 @@ const TAGS = { 1: 'pay', 2: 'violation', 3: 'frozen', 4: 'request', 5: 'approved
 /** Parse the program's `Program data:` events out of a transaction's log messages. */
 export function parseEvents(logs = [], programId = PROGRAM_ID) {
   const out = [];
+  const stack = [];
   for (const line of logs || []) {
+    const invoke = /^Program (\w+) invoke \[(\d+)\]$/.exec(line);
+    if (invoke) {
+      stack.length = Number(invoke[2]) - 1;
+      stack.push(invoke[1]);
+      continue;
+    }
+    if (/^Program \w+ (success|failed:)/.test(line)) { stack.pop(); continue; }
+    if (stack.at(-1) !== programId.toBase58()) continue;
     if (!line.startsWith('Program data: ')) continue;
     const parts = line.slice(14).trim().split(' ').map(b64decode);
     if (parts.length < 2 || new TextDecoder().decode(parts[0]) !== 'leash') continue;
@@ -256,7 +277,7 @@ export function explainError(err) {
  * Recent activity of a leash: each transaction with its parsed events, newest first.
  * Failed attempts (e.g. a blocked payment without the tripwire) come back with `error`.
  */
-export async function fetchActivity(conn, leash, { limit = 25 } = {}) {
+export async function fetchActivity(conn, leash, { limit = 25, programId = PROGRAM_ID } = {}) {
   const sigs = await conn.getSignaturesForAddress(pk(leash), { limit }, 'confirmed');
   if (!sigs.length) return [];
   const txs = await conn.getTransactions(sigs.map((s) => s.signature), { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
@@ -268,7 +289,7 @@ export async function fetchActivity(conn, leash, { limit = 25 } = {}) {
       time: s.blockTime != null ? Number(s.blockTime) : null,
       error: s.err ? explainError(s.err) : null,
       errorCode: s.err ? errorCode(s.err) : null,
-      events: parseEvents(logs),
+      events: parseEvents(logs, programId),
     };
   });
 }

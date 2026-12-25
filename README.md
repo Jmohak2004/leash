@@ -1,31 +1,22 @@
-# Leash: a firewall for AI agent wallets
+# Leash · A Solana firewall for AI agent wallets
 
-**Your AI agent has a wallet. Put it on a leash.**
+Leash lets an agent buy API data from a funded vault. The owner chooses recipients, sets automatic spending limits and reviews exceptions. When a payment violates the recipient or budget rules, an optional tripwire freezes the vault in the same transaction.
 
-AI agents now pay for APIs, data and compute on their own, over HTTP 402 ([x402](https://solanacompass.com/skills/x402-payments)). Today the agent's money sits in a wallet whose key the agent holds. One prompt injection or one leaked key, and the wallet is gone.
+**Devnet prototype · Unaudited · Use disposable keys and test assets only**
 
-**Leash** is a Solana program that holds the agent's money and enforces the owner's rules **on-chain, on every payment**:
+[Public dashboard](https://jmohak2004.github.io/leash/) · [Original demo video](https://github.com/Jmohak2004/leash/releases/download/v0.1.0/leash-demo.mp4) · [Release checklist](RELEASE.md)
 
-- **Allow-list**: the agent can only pay known recipients.
-- **Auto-approve limit**: small payments go through on their own. Bigger ones become an **approval request** that a human signs.
-- **Rolling budget**: for example, $5 per day.
-- **Kill switch**: the owner, or a guardian bot, can freeze the leash at any time.
-- **Tripwire**: a violation doesn't just fail. It **freezes the leash in the same transaction**, so a hijacked agent locks itself out before it can try a second way in.
+## Try this branch in 60 seconds
 
-The agent keeps its own key, but that key can only move money *through* the program. A stolen agent key is worth nothing outside the owner's rules.
+With Node 24, run `npm ci` and `npm run dev`. Open [the local simulator](http://localhost:5173/leash/#lab). The simulator uses local examples and needs no wallet, faucet or RPC connection. The live monitor separately reads devnet.
 
-**▶ Live dashboard and playground:** https://jmohak2004.github.io/leash/. You can create a leash and attack your own agent in the browser, on devnet.
-**▶ Demo video (2:22):** https://github.com/Jmohak2004/leash/releases/download/v0.1.0/leash-demo.mp4
+1. Buy a $1 quote. The $10 simulated balance falls to $9.
+2. Request the $3 report and approve it. The balance falls to $6. Only $1 counts toward the $5 automatic spending budget.
+3. Choose **Try a drain**, then buy another quote. The vault freezes and the balance stays at $6.
+4. Reset and buy six quotes. The sixth triggers the budget tripwire.
+5. Open **Monitor** to inspect real devnet activity. Export JSON saves the latest fetched transaction window, including placeholders for receipts still loading. It excludes private keys.
 
----
-
-## Why this, why now
-
-- **The Solana Foundation asked for it.** Its [Request for Startups (Nov 2026)](https://solanacompass.com/news/solanas-new-request-for-startups-lists-11-ideas-from-housing-futures-to-ai-wallet-advisors) lists *"security for the agentic age: monitoring, on-chain firewalls, stolen-fund tracing"* and *agent payments*.
-- **Agent payments have no guardrails.** A [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/research/csa-research-note-x402-agent-payment-sdk-flaws-20261025-csa/) on x402 SDKs found that default clients had **no spending limits**. The spec leaves budgets to each implementer, and [on-chain allowances are recommended](https://docs.chainstack.com/docs/solana-agent-allowances-x402) but nobody ships them as a product.
-- **Drains keep happening.** A Solana trading bot lost [$954K in October 2026](https://www.cryptotimes.io/2026/10/26/solana-trading-bot-bloomtrading-hit-by-954k-wallet-drain-platform-vows-full-refund/), and malicious signatures and leaked keys remain a top loss vector.
-
-Off-chain spending limits live in the same process the attacker just took over. Leash puts the limits where the attacker can't reach them: in the program that owns the money.
+For the on-chain demo, open **Playground**, fund the disposable owner from a devnet faucet, check the balance, then create a leash. Use the same tab for owner decisions. Public RPCs may throttle history or airdrops.
 
 ## How it works
 
@@ -84,18 +75,19 @@ sequenceDiagram
 | Demo merchant (data API) | `13STGHQkqDrATSFEZW18pCrh69zVtQ6FBXJAi5iBEdnJ` |
 | Test USDC mint (6 decimals) | `Btubs3YSv85St9Wzsquzzx5brHLEMwZ5JkDAfySfE4bi` |
 
-Every payment, approval, tripwire and refused attempt by the demo agent is visible on the explorer and in the [dashboard feed](https://jmohak2004.github.io/leash/).
+The dashboard shows up to 25 recent transactions. Older records depend on RPC history availability.
 
 ## Run it
 
-Requirements: Node 20+, and the Rust/Solana toolchain (`cargo build-sbf`) for the program.
+Requirements: Node 24+, and the Rust/Solana toolchain (`cargo build-sbf`) for the program.
 
 ```bash
-npm install
+npm ci
 npm test                 # unit tests (SDK, codecs, events, x402, RPC failover)
 npm run program:test     # Rust unit tests for the policy logic
 npm run program:build    # build program/target/deploy/leash.so
-npm run test:program     # 25 tests: the compiled program on a local validator (SOL, USDC, x402, attacks)
+npm run test:program     # validator tests: the compiled program on a local validator (SOL, USDC, x402, attacks)
+npm run build && npm run test:browser  # production smoke test in Chrome
 npm run dev              # dashboard on http://localhost:5173/leash/
 ```
 
@@ -104,7 +96,7 @@ npm run dev              # dashboard on http://localhost:5173/leash/
 ```bash
 npm run demo:setup       # once: test USDC mint, demo owner/agent/merchant, funded leash (needs ~0.15 devnet SOL)
 npm run paid-api         # the x402 merchant on :4020 (paid endpoints + a news page with a prompt injection)
-npm run agent -- --auto-approve --attack
+npm run agent -- --brain scripted --auto-approve --attack
 ```
 
 The agent:
@@ -115,7 +107,9 @@ The agent:
 
 With `ANTHROPIC_API_KEY` set, the agent's brain is Claude (`claude-opus-5-5`, tool use, `agent/claude.mjs`). Whatever the model decides, the chain enforces the policy. Without the key, a deterministic scripted agent runs the same scenario. To approve from the dashboard instead of `--auto-approve`, paste the demo owner key (`.demo/owner.json`) under "I'm the owner".
 
-Owner CLI: `node scripts/owner.mjs status | freeze | unfreeze | approve | deny | topup <usdc>`.
+Run `node scripts/owner.mjs status` to list requests. Use `approve <request-address>` or `deny <request-address>` to decide one. The CLI also supports `freeze`, `unfreeze` and `topup <usdc>`. Unfreeze between scripted runs after investigating the violation.
+
+The merchant runs in a separate terminal. Setup uses `SOLANA_KEYPAIR` or the default Solana CLI key file and replaces `public/demo.json` with your demo addresses. Use a dedicated test key. The optional automatic approver accepts any pending $3 request to the configured merchant token account. Keep it off outside a private demo.
 
 ### Use it in your agent
 
@@ -124,18 +118,19 @@ import { LeashAgent } from './sdk/client.js';
 import { leashFetch } from './sdk/x402.js';
 
 const agent = new LeashAgent({ conn, agent: agentKeypair, leash });
-const r = await leashFetch(agent, 'https://api.example.com/premium');
+const r = await leashFetch(agent, 'http://127.0.0.1:4020/api/research-report');
 // r.payment.status: 'ok' | 'needs_approval' | 'tripped' | 'frozen' | 'blocked'
 ```
 
 ## Security model, and what it doesn't do
 
+- **Automatic spending uses fixed windows.** The period starts at creation and resets on aligned boundaries. An owner approval spends outside the automatic budget. This source rechecks the current recipient policy on approval. A deployed binary may differ.
 - **The protection boundary is the leash vault.** Funds the agent holds elsewhere, such as SOL for fees in its own key, are not protected. Keep that balance small; the dashboard funds it with 0.01 SOL.
 - **The tripwire records the attempt and freezes the leash.** The attempted transfer never happens. Payments to allow-listed recipients within budget still go through until the freeze, which is why the allow-list matters.
 - **Settlement is x402-style, not the standard `exact` scheme.** The 402 challenge and `X-PAYMENT` header follow the x402 shapes, but payment is a Leash CPI transfer verified by the merchant (`extra.settlement: "leash"`). Standard facilitators don't verify it yet; that's next.
 - **Not yet audited.** The program upgrade authority is a single devnet key. Mainnet would need an audit and a multisig authority.
 
-## Business model
+## Possible business models
 
 - **Protocol fee:** a few basis points on agent payments that route through Leash.
 - **Hosted guardian:** anomaly detection over the event stream, which freezes a leash on suspicious patterns and alerts the owner (Telegram, email, phone).

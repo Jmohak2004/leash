@@ -58,7 +58,10 @@ describe('events', () => {
     const shop = await key();
     const ref = new Uint8Array(32).fill(7);
     const logs = [
-      'Program KUPj invoke [1]',
+      'Program other invoke [1]',
+      'Program data: garbage',
+      'Program other success',
+      `Program ${L.PROGRAM_ID} invoke [1]`,
       `Program data: ${b64(Buffer.from('leash'))} ${b64([1])} ${b64(u64(50000))} ${b64(shop.toBytes())} ${b64(ref)} ${b64(u64(150000))}`,
       `Program data: ${b64(Buffer.from('leash'))} ${b64([2])} ${b64(Buffer.from([7, 0, 0, 0]))} ${b64(u64(9))} ${b64(shop.toBytes())}`,
       `Program data: ${b64(Buffer.from('leash'))} ${b64([3])} ${b64(L.PROGRAM_ID.toBytes())} ${b64([1])}`,
@@ -126,4 +129,24 @@ describe('failoverFetch', () => {
     const baseFetch = async (url) => new Response(url === 'a' ? '' : '{"ok":1}', { status: 200 });
     expect(await (await failoverFetch(['a', 'b'], { baseFetch })('x', {})).json()).toEqual({ ok: 1 });
   });
+});
+
+it.each([-1, 0.01, NaN, 2 ** 53, 2n ** 64n])('rejects invalid base units %s', (amount) => {
+  expect(() => L.withdrawIx({ owner: L.SOL, leash: L.SOL, amount })).toThrow(RangeError);
+});
+
+it('mirrors program policy bounds before signing', () => {
+  const p = { perTx: 1, periodCap: 1, allowAny: true };
+  for (const invalid of [{ perTx: 0 }, { periodCap: 0 }, { periodSecs: 59 }, { periodSecs: 2592001 }, { allowAny: false }])
+    expect(() => L.encodePolicy({ ...p, ...invalid })).toThrow();
+});
+
+it('does not claim success without payment evidence', () => {
+  expect(outcome({ err: null, events: [] }).status).toBe('unknown');
+});
+
+it('preserves cancellation across failover', async () => {
+  const baseFetch = vi.fn(async (_, init) => init.signal.throwIfAborted());
+  await expect(failoverFetch(['a','b'], { baseFetch })('', { signal: AbortSignal.abort() })).rejects.toThrow();
+  expect(baseFetch).toHaveBeenCalledTimes(1);
 });

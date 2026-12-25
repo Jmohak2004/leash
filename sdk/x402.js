@@ -28,6 +28,15 @@ const fromHex = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)
 
 // ------------------------------------------------------------------ verification
 
+// The SDK submits one top-level Leash instruction per settlement transaction.
+function settlementAccounts(tx, programId) {
+  const msg = tx.transaction.message;
+  const keys = (msg.staticAccountKeys || msg.accountKeys).map(String);
+  const calls = (msg.compiledInstructions || msg.instructions).filter(ix => keys[ix.programIdIndex] === programId.toBase58());
+  if (calls.length !== 1) return null;
+  return Array.from(calls[0].accountKeyIndexes || calls[0].accounts, index => keys[index]);
+}
+
 function programRan(tx, programId) {
   const msg = tx.transaction.message;
   const keys = (msg.staticAccountKeys || msg.accountKeys || []).map((k) => (k.toBase58 ? k.toBase58() : String(k)));
@@ -41,9 +50,11 @@ function received(tx, payTo, asset) {
     const keys = (msg.staticAccountKeys || msg.accountKeys || []).map((k) => (k.toBase58 ? k.toBase58() : String(k)));
     const i = keys.indexOf(payTo);
     if (i < 0) return 0;
-    return Number(meta.postBalances[i]) - Number(meta.preBalances[i]);
+    const before = meta.preBalances[i], after = meta.postBalances[i];
+    if (![before, after].every(v => typeof v === 'bigint' || Number.isSafeInteger(v))) return 0n;
+    return BigInt(after) - BigInt(before);
   }
-  const amt = (list) => (list || []).filter((b) => b.owner === payTo && b.mint === asset).reduce((n, b) => n + Number(b.uiTokenAmount.amount), 0);
+  const amt = (list) => (list || []).filter((b) => b.owner === payTo && b.mint === asset).reduce((n, b) => n + BigInt(b.uiTokenAmount.amount), 0n);
   return amt(meta.postTokenBalances) - amt(meta.preTokenBalances);
 }
 
@@ -64,24 +75,29 @@ export async function verifyPayment(conn, { payload, payTo, amount, asset, refer
   if (!payload?.signature) return { ok: false, reason: 'missing signature' };
   if (payload.reference !== reference) return { ok: false, reason: 'reference does not match the challenge' };
   const tx = await getTx(conn, payload.signature);
-  if (!tx) return { ok: false, reason: 'transaction not found' };
+  if (!tx?.meta) return { ok: false, reason: 'transaction not found' };
   if (tx.meta.err) return { ok: false, reason: 'transaction failed: ' + L.explainError(tx.meta.err) };
   if (!programRan(tx, programId)) return { ok: false, reason: 'not a Leash payment' };
   const got = received(tx, payTo, asset);
   if (got < amount) return { ok: false, reason: `merchant received ${got}, price is ${amount}` };
   const events = L.parseEvents(tx.meta.logMessages, programId);
-  const pay = events.find((e) => e.type === 'pay' && e.to === payTo && e.reference === reference);
-  if (pay) return { ok: true, amount: got, kind: 'auto' };
+  const pay = events.find((e) => e.type === 'pay' && e.to === payTo && e.reference === reference && e.amount === amount);
+  if (pay) return { ok: true, amount, kind: 'auto' };
   // Human-approved: the approve tx pays; the agent's request tx carries the reference.
   const approved = events.find((e) => e.type === 'approved');
   if (approved && payload.requestSignature) {
     const rq = await getTx(conn, payload.requestSignature);
-    const ev = rq && !rq.meta.err ? L.parseEvents(rq.meta.logMessages, programId).find((e) => e.type === 'request') : null;
-    if (ev && ev.nonce === approved.nonce && ev.reference === reference && ev.to === payTo) return { ok: true, amount: got, kind: 'approved' };
+    const ev = rq?.meta && !rq.meta.err ? L.parseEvents(rq.meta.logMessages, programId).find((e) => e.type === 'request') : null;
+    const request = ev && settlementAccounts(rq, programId);
+    const approval = settlementAccounts(tx, programId);
+    if (request?.[2] && request[1] === approval?.[1] && request[2] === approval?.[2]
+      && request[3] === approved.to && approval[3] === approved.to && ev.amount === amount && approved.amount === amount && ev.nonce === approved.nonce && ev.reference === reference && ev.to === payTo) return { ok: true, amount, kind: 'approved' };
     return { ok: false, reason: 'approval does not match the request for this reference' };
   }
   return { ok: false, reason: 'no Leash payment event for this reference' };
 }
+
+const queryKey = query => JSON.stringify(Object.entries(query).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 
 // ------------------------------------------------------------------ server
 
@@ -89,22 +105,30 @@ export async function verifyPayment(conn, { payload, payTo, amount, asset, refer
  * A framework-free paid API. routes: { '/path': { price, description, handler(query) } }.
  * Returns `handle({ method, path, query, headers })` → { status, headers, body }.
  */
-export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRAM_ID, ttlMs = 10 * 60_000, freeRoutes = {} }) {
+export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRAM_ID, ttlMs = 10 * 60_000, freeRoutes = {}, maxOpen = 4096, maxLog = 500 }) {
   const open = new Map(); // reference → { path, expires }
-  const used = new Set(); // redeemed signatures
+  const used = new Map();
+  for (const n of [maxOpen, maxLog, ttlMs, ...Object.values(routes).map(r => r.price)])
+    if (!Number.isSafeInteger(n) || n <= 0) throw new RangeError('Expected a positive safe integer');
   const log = [];
 
   async function handle({ method = 'GET', path, query = {}, headers = {} }) {
     const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
-    if (freeRoutes[path]) return { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: await freeRoutes[path](query) };
+    if (method !== 'GET') return { status: 405, headers: { allow: 'GET' }, body: { error: 'GET required' } };
+    if (Object.hasOwn(freeRoutes, path)) return { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: await freeRoutes[path](query) };
     const route = routes[path];
-    if (!route || method !== 'GET') return { status: 404, headers: {}, body: { error: 'not found' } };
+    if (!Object.hasOwn(routes, path)) return { status: 404, headers: {}, body: { error: 'not found' } };
     const now = Date.now();
-    for (const [k, v] of open) if (v.expires < now) open.delete(k);
+    for (const [sig, expiry] of used) {
+      if (expiry > now) break;
+      used.delete(sig);
+    }
+    for (const [k, v] of open) if (v.expires <= now) open.delete(k);
 
     if (!h['x-payment']) {
+      if (open.size >= maxOpen) return { status: 429, headers: {}, body: { error: 'challenge capacity reached' } };
       const reference = randomHex();
-      open.set(reference, { path, expires: now + ttlMs });
+      open.set(reference, { path, query: queryKey(query), expires: now + ttlMs });
       return {
         status: 402,
         headers: { 'content-type': 'application/json' },
@@ -122,15 +146,19 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
 
     let pay;
     try { pay = decodeHeader(h['x-payment']); } catch { return { status: 400, headers: {}, body: { error: 'bad X-PAYMENT header' } }; }
-    const payload = pay.payload || {};
+    const payload = pay?.payload || {};
     const ch = open.get(payload.reference);
-    if (!ch || ch.path !== path) return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
+    if (!ch || ch.path !== path || ch.query !== queryKey(query)) return { status: 402, headers: {}, body: { error: 'unknown or expired payment reference' } };
     if (used.has(payload.signature)) return { status: 402, headers: {}, body: { error: 'payment already used' } };
     const v = await verifyPayment(conn, { payload, payTo, amount: route.price, asset, reference: payload.reference, programId });
+    // Verification yields to other requests. Claim both identifiers synchronously.
+    if (open.get(payload.reference) !== ch || used.has(payload.signature) || Date.now() >= ch.expires)
+      return { status: 402, headers: {}, body: { error: 'payment already used or expired' } };
     if (!v.ok) return { status: 402, headers: {}, body: { error: v.reason } };
-    used.add(payload.signature);
+    used.set(payload.signature, Date.now() + ttlMs);
     open.delete(payload.reference);
     log.push({ path, signature: payload.signature, amount: v.amount, kind: v.kind, at: now });
+    if (log.length > maxLog) log.shift();
     const body = await route.handler(query);
     return {
       status: 200,
@@ -151,10 +179,16 @@ export function createPaidApi({ conn, payTo, asset, routes, programId = L.PROGRA
  * is above the auto-approve limit; 'never' returns needs_approval instead.
  */
 export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, approve = 'wait', timeoutMs = 180_000, onStep = () => {} } = {}) {
-  const first = await fetchImpl(url, { headers });
+  const first = await fetchImpl(url, { redirect: 'error', headers });
   if (first.status !== 402) return { status: first.status, body: await readBody(first), payment: null };
   const challenge = await first.json();
-  const accept = (challenge.accepts || []).find((a) => a.network === NETWORK && a.extra?.reference);
+  const offers = challenge?.x402Version === X402_VERSION && Array.isArray(challenge.accepts) ? challenge.accepts : [];
+  const accept = offers.find(a => a?.network === NETWORK && a.scheme === 'exact'
+    && a.extra?.settlement === 'leash' && a.extra.program === (agent.programId || L.PROGRAM_ID).toBase58()
+    && typeof a.extra.reference === 'string' && /^[a-f0-9]{64}$/.test(a.extra.reference)
+    && typeof a.maxAmountRequired === 'string' && /^[1-9]\d*$/.test(a.maxAmountRequired)
+    && Number.isSafeInteger(Number(a.maxAmountRequired)) && typeof a.payTo === 'string'
+    && a.resource === new URL(url, 'http://local').pathname);
   if (!accept) return { status: 402, body: challenge, payment: { status: 'unsupported' } };
   const amount = Number(accept.maxAmountRequired);
   const ref = fromHex(accept.extra.reference);
@@ -174,20 +208,21 @@ export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, 
     const decision = await agent.waitForDecision(q.request, { timeoutMs });
     onStep({ type: 'decision', decision, request: q.request });
     if (decision !== 'approved') return { status: 402, body: challenge, payment: { status: decision, request: q.request } };
-    const approveSig = await findApproveSig(agent.conn, q.request);
+    const approveSig = await findApproveSig(agent.conn, q.request, agent.programId);
+    if (!approveSig) return { status: 402, body: challenge, payment: { status: 'unknown', request: q.request } };
     payment = { status: 'ok', signature: approveSig, approved: true, request: q.request };
     payload = { signature: approveSig, reference: accept.extra.reference, requestSignature: q.signature };
   }
   if (payment.status !== 'ok') return { status: 402, body: challenge, payment };
 
   const header = encodeHeader({ x402Version: X402_VERSION, scheme: 'exact', network: NETWORK, payload });
-  const second = await fetchImpl(url, { headers: { ...headers, 'X-PAYMENT': header } });
+  const second = await fetchImpl(url, { redirect: 'error', headers: { ...headers, 'X-PAYMENT': header } });
   return { status: second.status, body: await readBody(second), payment };
 }
 
-async function findApproveSig(conn, request) {
-  const acts = await L.fetchActivity(conn, new PublicKey(request), { limit: 3 });
-  return acts.find((a) => a.events.some((e) => e.type === 'approved'))?.signature;
+async function findApproveSig(conn, request, programId) {
+  const acts = await L.fetchActivity(conn, new PublicKey(request), { limit: 3, programId });
+  return acts.find((a) => !a.error && a.events.some((e) => e.type === 'approved'))?.signature;
 }
 
 async function readBody(res) {
