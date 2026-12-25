@@ -103,6 +103,15 @@ describe('SOL leash', () => {
     expect(await agent.waitForDecision(q.request, { timeoutMs: 5_000 })).toBe('denied');
   });
 
+  it('checks updated recipients and leaves rejected requests deniable', async () => {
+    const q = await agent.requestApproval({ to: shop, amount: 0.2 * SOL });
+    expect(q.status).toBe('ok');
+    expect((await ownerC.update(leash, policy([await fresh()], { guardian: guardian.publicKey }))).err).toBeNull();
+    expect(L.errorCode((await ownerC.approve(leash, q.request)).err)).toBe(7);
+    expect((await ownerC.deny(leash, q.request)).err).toBeNull();
+    expect((await ownerC.update(leash, policy([shop], { guardian: guardian.publicKey }))).err).toBeNull();
+  });
+
   it('only the agent key can pay', async () => {
     const stranger = await funded(1);
     const r = await send(conn, [stranger], [L.payIx({ agent: stranger.publicKey, leash, dest: shop, amount: 1, programId })]);
@@ -261,7 +270,7 @@ describe('USDC (SPL token) leash', () => {
 
 describe('outcome()', () => {
   it('classifies results', () => {
-    expect(outcome({ err: null, events: [] }).status).toBe('ok');
+    expect(outcome({ err: null, events: [] }).status).toBe('unknown');
     expect(outcome({ err: { InstructionError: [1, { Custom: 9 }] }, events: [] }).status).toBe('needs_approval');
   });
 });
