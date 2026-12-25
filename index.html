@@ -137,9 +137,9 @@
         <li id="pg-step2">
           <div class="step-title"><b>2</b> Put the agent on a leash</div>
           <div class="form">
-            <label>Auto-approve up to <input id="pg-pertx" type="number" min="0.000000001" required step="0.001" value="0.002" /> SOL per payment</label>
-            <label>Budget <input id="pg-cap" type="number" min="0.000000001" required step="0.001" value="0.006" /> SOL per hour</label>
-            <label>Deposit <input id="pg-deposit" type="number" min="0.000000001" required step="0.01" value="0.05" /> SOL</label>
+            <label>Auto-approve up to <input id="pg-pertx" type="number" min="0.000000001" required step="any" value="0.002" /> SOL per payment</label>
+            <label>Budget <input id="pg-cap" type="number" min="0.000000001" required step="any" value="0.006" /> SOL per hour</label>
+            <label>Deposit <input id="pg-deposit" type="number" min="0.000000001" required step="any" value="0.05" /> SOL</label>
             <label class="check"><input id="pg-trip" type="checkbox" checked /> Tripwire: freeze on any violation</label>
             <div class="small dim">Allow-list: the demo data API only (<span class="mono" id="pg-merchant"></span>).</div>
           </div>
@@ -153,7 +153,7 @@
             <button class="act" disabled id="pg-inject"><span class="ico bad">☠</span><b>Prompt-inject it</b><small>A web page tells the agent to send everything to an attacker</small></button>
             <button class="act" disabled id="pg-loop"><span class="ico bad">∞</span><b>Runaway loop</b><small>Agent stuck buying the same data over and over</small></button>
           </div>
-          <pre class="console" id="pg-console">Agent console. Create a leash first.</pre>
+          <pre class="console" id="pg-console" role="log">Agent console. Create a leash first.</pre>
         </li>
       </ol>
     </section>
@@ -161,21 +161,21 @@
     <section id="how" class="how">
       <h2>How it works</h2>
       <div class="how-grid">
-        <div class="card"><div class="ico-big">🔒</div><h3>Money lives in a PDA, not in the agent's wallet</h3><p>The owner funds a leash account (SOL or USDC). The agent's key can only move funds by asking the Leash program, which checks the policy every time. A stolen agent key is worth nothing outside the rules.</p></div>
-        <div class="card"><div class="ico-big">📏</div><h3>Policy enforced by the chain</h3><p>Allow-listed recipients, a per-payment auto-approve limit and a rolling budget. Bigger payments become approval requests the owner signs. The owner or a guardian bot can freeze it any time.</p></div>
+        <div class="card"><div class="ico-big">🔒</div><h3>Money lives in a PDA, not in the agent's wallet</h3><p>The owner funds a leash account (SOL or USDC). The agent's key can only move funds by asking the Leash program, which checks the policy every time. Keep fee money on the agent key to a minimum.</p></div>
+        <div class="card"><div class="ico-big">📏</div><h3>Policy enforced by the chain</h3><p>Allow-listed recipients, a per-payment auto-approve limit and a fixed-window budget. Bigger payments become approval requests the owner signs. The owner or a guardian bot can freeze it any time.</p></div>
         <div class="card"><div class="ico-big">⚡</div><h3>Tripwire</h3><p>A violation (unknown recipient, budget blown) doesn't just fail. It <b>freezes the leash in the same transaction</b>, so a hijacked agent locks itself out before trying a second way in.</p></div>
-        <div class="card"><div class="ico-big">🌐</div><h3>x402 native</h3><p>Paid APIs answer <code>402 Payment Required</code>; the SDK pays through the leash, binds the payment to the challenge's one-time reference, and merchants verify it on-chain. Approval flows work over x402 too.</p></div>
+        <div class="card"><div class="ico-big">🌐</div><h3>x402-style settlement</h3><p>Paid APIs answer <code>402 Payment Required</code>; the SDK pays through the leash, binds the payment to the challenge's one-time reference, and merchants verify it on-chain. Approval flows work over x402 too.</p></div>
       </div>
-      <pre class="code"><code>import { LeashAgent } from 'leash/sdk/client.js';
-import { leashFetch } from 'leash/sdk/x402.js';
+      <pre class="code"><code>import { LeashAgent } from './sdk/client.js';
+import { leashFetch } from './sdk/x402.js';
 
 const agent = new LeashAgent({ conn, agent: agentKeypair, leash });
-const { body } = await leashFetch(agent, 'https://api.example.com/premium'); // pays, or asks the owner</code></pre>
+const { body } = await leashFetch(agent, 'http://127.0.0.1:4020/api/research-report'); // pays, or asks the owner</code></pre>
       <p class="small dim">Program <a class="mono" id="prog-link" target="_blank" rel="noopener"></a> on Solana devnet · Pinocchio (no Anchor) · SOL and SPL tokens</p>
     </section>
   </main>
 
-  <div class="toast hidden" id="toast"></div>
+  <div class="toast hidden" id="toast" role="status"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

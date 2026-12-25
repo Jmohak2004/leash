@@ -7,7 +7,8 @@ import { demoRoutes } from '../server/routes.js';
 import { failoverFetch, DEVNET_ENDPOINTS } from '../sdk/rpc.js';
 
 const $ = (id) => document.getElementById(id);
-const ENDPOINTS = import.meta.env.VITE_RPC ? [import.meta.env.VITE_RPC, ...DEVNET_ENDPOINTS] : DEVNET_ENDPOINTS;
+// The other public Node fallback can reject browser preflight requests.
+const ENDPOINTS = [import.meta.env.VITE_RPC, DEVNET_ENDPOINTS[0]].filter(Boolean);
 const conn = new Connection(ENDPOINTS[0], { commitment: 'confirmed', fetch: failoverFetch(ENDPOINTS), disableRetryOnRateLimit: true });
 const BASE = import.meta.env.BASE_URL;
 const tx = (sig) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
@@ -80,10 +81,10 @@ async function rememberOwner(kp) {
 
 async function loadAsset(s) {
   if (!s.mint) return { symbol: 'SOL', decimals: 9, usd: false };
+  if (s.mint === demo.mint) return { symbol: 'USDC', decimals: demo.decimals, usd: true };
   const info = await conn.getAccountInfo(new PublicKey(s.mint), 'confirmed');
   const decimals = info ? info.data[44] : 6;
-  const isDemoUsdc = demo && s.mint === demo.mint;
-  return { symbol: isDemoUsdc ? 'USDC' : 'tokens', decimals, usd: isDemoUsdc };
+  return { symbol: 'tokens', decimals, usd: false };
 }
 
 async function balanceOf(s) {
@@ -97,16 +98,19 @@ async function balanceOf(s) {
 
 async function activity(address, txCache) {
   const sigs = await conn.getSignaturesForAddress(new PublicKey(address), { limit: 25 }, 'confirmed');
-  // Public RPCs throttle getTransaction hard: fetch at most 12 new ones per refresh, in small
+  // Public RPCs throttle getTransaction hard: fetch at most four new ones per refresh, in small
   // paced batches; the rest arrive on the next rounds (the cache keeps what we have).
-  const missing = sigs.filter((s) => !txCache.has(s.signature)).map((s) => s.signature).slice(0, 12);
-  for (let i = 0; i < missing.length; i += 4) {
-    if (i) await sleep(350);
-    const chunk = missing.slice(i, i + 4);
-    const txs = await conn.getTransactions(chunk, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+  const missing = sigs.filter((s) => !txCache.has(s.signature)).map((s) => s.signature).slice(0, 4);
+  for (let i = 0; i < missing.length; i += 2) {
+    if (address !== leashAddr) return [];
+    if (i) await sleep(1100);
+    const chunk = missing.slice(i, i + 2);
+    const txs = await Promise.all(chunk.map(sig => conn.getTransaction(sig, {
+      commitment: 'confirmed', maxSupportedTransactionVersion: 0,
+    }).catch(() => null)));
     chunk.forEach((sig, j) => {
       const t = txs[j];
-      if (!t) return;
+      if (!t?.meta) return;
       txCache.set(sig, {
         signature: sig,
         time: t.blockTime != null ? Number(t.blockTime) : null,
@@ -118,7 +122,9 @@ async function activity(address, txCache) {
   }
   const recent = new Set(sigs.map(s => s.signature));
   for (const key of txCache.keys()) if (!recent.has(key)) txCache.delete(key);
-  return sigs.map((s) => txCache.get(s.signature)).filter(Boolean);
+  return sigs.map(s => txCache.get(s.signature) || {
+    signature: s.signature, time: Number(s.blockTime), events: [], incomplete: true,
+  });
 }
 
 let generation = 0;
@@ -142,16 +148,20 @@ async function refresh() {
     $('panels').hidden = false;
     render(s, lastReqs, lastActs);
     $('sync').textContent = 'Vault loaded. Checking approvals and history…';
-    const reqs = await L.fetchRequests(conn, address);
+    heroStats().catch(() => {});
+    const reqs = await L.fetchRequests(conn, address).catch(() => null);
     if (!current()) return;
-    lastReqs = reqs;
+    lastReqs = reqs ?? [];
     render(s, lastReqs, lastActs);
     const acts = await activity(address, txCache);
     if (!current()) return;
     lastActs = acts;
     render(s, lastReqs, lastActs);
+    if (!reqs) {
+      $('requests').textContent = 'Approval list unavailable. Retrying…';
+      $('req-count').textContent = '–';
+    }
     $('sync').textContent = 'Updated ' + new Date().toLocaleTimeString() + ' · Confirmed on Solana devnet';
-    heroStats().catch(() => {});
   } catch {
     if (current()) $('sync').textContent = state
       ? 'Refresh incomplete. Displayed data may be stale. Retrying automatically.'
@@ -167,7 +177,7 @@ async function heroStats() {
   if (!demo || Date.now() - heroAt < 20_000) return;
   heroAt = Date.now();
   const usd = (base) => `$${(Number(base) / 10 ** demo.decimals).toFixed(2)}`;
-  const s = await L.fetchLeash(conn, demo.leash);
+  const s = state?.address === demo.leash ? state : await L.fetchLeash(conn, demo.leash);
   if (!s) return;
   $('hs-spent').textContent = usd(s.totalSpent);
   $('hs-blocked').textContent = String(s.violations);
@@ -251,6 +261,7 @@ function renderRequests(reqs, isOwner) {
 const ICON = { pay: ['ok', '$'], approved: ['ok', '✓'], request: ['warn', '?'], denied: ['dim', '×'], violation: ['bad', '⚡'], frozen: ['bad', '❄'], unfrozen: ['ok', '▶'], created: ['dim', '+'], withdraw: ['dim', '↩'], policy: ['dim', '⚙'], refused: ['bad', '⛔'], approval: ['warn', '!'] };
 
 function rowsFor(a) {
+  if (a.incomplete) return [['created', 'Details unavailable · retrying']];
   if (a.error) {
     if (a.code === 9) return [['approval', `Payment above the auto-approve limit was held: approval needed`]];
     if (a.code === 6) return [['refused', `Refused: the leash is frozen`]];

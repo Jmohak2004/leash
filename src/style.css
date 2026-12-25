@@ -211,3 +211,28 @@ input[type='number'] { width: 90px; }
 @media(max-width: 900px) { .hero, .hero-stats { grid-template-columns: 1fr; } }
 
 #filter { font: inherit; padding: 7px; border-radius: 8px; max-width: 62%; background: var(--bg2); border: 1px solid var(--line); }
+
+:focus-visible { outline: 3px solid #89e6ff; outline-offset: 4px; }
+.card, .steps li, .hero-text, .policy dd, .balance-row > div { min-width: 0; overflow-wrap: anywhere; }
+#pg-owner, #prog-link { overflow-wrap: anywhere; }
+.toast { width: max-content; max-width: 92vw; overflow-wrap: anywhere; }
+@media(max-width: 900px) {
+  .top { flex-wrap: wrap; gap: 6px; }
+  .top nav { display: flex; order: 3; width: 100%; justify-content: space-between; gap: 4px; font-size: 13px; }
+  .hero { padding-block: 34px; }
+  #monitor, #lab, #playground, #how { scroll-margin-top: 105px; }
+}
+@media(max-width: 520px) {
+  .card, .steps > li { padding: 16px; }
+  .stat { padding: 10px 16px; }
+  .hero h1 { font-size: clamp(28px, 8vw, 38px); }
+  .hero-cta > a { flex: 1; padding-inline: 8px; text-align: center; }
+  .card-head { flex-wrap: wrap; }
+  .policy { grid-template-columns: 1fr; gap: 4px; }
+  .policy dd { margin-bottom: 8px; }
+  .form label { line-height: 2.5; }
+  .feed { max-height: 350px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  *, html { animation: none !important; transition: none !important; scroll-behavior: auto; }
+}
