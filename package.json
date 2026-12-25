@@ -15,7 +15,8 @@
     "program:test": "cargo test --manifest-path program/Cargo.toml",
     "paid-api": "node server/paid-api.mjs",
     "agent": "node agent/run.mjs",
-    "demo:setup": "node scripts/demo-setup.mjs"
+    "demo:setup": "node scripts/demo-setup.mjs",
+    "test:browser": "node scripts/smoke.mjs"
   },
   "engines": {
     "node": ">=24.0.0"
