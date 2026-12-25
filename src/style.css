@@ -178,3 +178,7 @@ input[type='number'] { width: 90px; }
 @media (max-width: 520px) {
   .agent-actions, .how-grid, .balance-row { grid-template-columns: 1fr; }
 }
+
+.req { flex-wrap: wrap; }
+.req .addr { display: block; }
+.req > div { min-width: 0; }

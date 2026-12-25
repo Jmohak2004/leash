@@ -175,7 +175,7 @@ function render(s, reqs, acts) {
   $('balance').textContent = fmt(s.balance);
   $('total-spent').textContent = fmt(s.totalSpent);
   const spent = L.spentNow(s);
-  const pct = Math.min(100, (100 * spent) / s.periodCap);
+  const pct = Math.min(100, (100 * Number(spent)) / Number(s.periodCap));
   $('budget-text').textContent = `${fmt(spent)} of ${fmt(s.periodCap)} per ${period(s.periodSecs)}`;
   $('budget-fill').style.width = `${pct}%`;
   $('budget-fill').className = `fill ${pct > 80 ? 'hot' : ''}`;
@@ -213,15 +213,11 @@ function renderRequests(reqs, isOwner) {
   if (!reqs.length) { $('requests').innerHTML = '<div class="empty">No pending approvals.</div>'; return; }
   $('requests').innerHTML = reqs.map((q) => `
     <div class="req">
-      <div><b>${fmt(q.amount)}</b> → ${label(destWallet(q))}<div class="small dim">request #${q.nonce} · ${ago(q.createdAt)}</div></div>
-      ${isOwner ? `<div class="row"><button class="btn primary sm" data-approve="${q.address}">Approve</button><button class="btn sm" data-deny="${q.address}">Deny</button></div>` : '<span class="small dim">owner only</span>'}
+      <div><b>${fmt(q.amount)}</b> → ${state.mint ? 'Token account' : 'Wallet'}
+        <a class="mono addr" href="${acct(q.dest)}" target="_blank" rel="noopener">${q.dest}</a>
+        <div class="small">Exact amount · ${String(q.amount)} base units · outside automatic budget</div><div class="small dim">request #${q.nonce} · ${ago(q.createdAt)}</div></div>
+      ${isOwner ? `<div class="row"><button class="btn primary sm" data-approve="${q.address}" ${state.frozen ? "disabled" : ""}>Approve</button><button class="btn sm" data-deny="${q.address}">Deny</button></div>` : '<span class="small dim">owner only</span>'}
     </div>`).join('');
-}
-
-// For token leashes a request stores the destination token account; show the merchant label.
-function destWallet(q) {
-  if (demo && state?.mint) return demo.merchant;
-  return q.dest;
 }
 
 const ICON = { pay: ['ok', '$'], approved: ['ok', '✓'], request: ['warn', '?'], denied: ['dim', '×'], violation: ['bad', '⚡'], frozen: ['bad', '❄'], unfrozen: ['ok', '▶'], created: ['dim', '+'], withdraw: ['dim', '↩'], policy: ['dim', '⚙'], refused: ['bad', '⛔'], approval: ['warn', '!'] };
@@ -230,7 +226,7 @@ function rowsFor(a) {
   if (a.error) {
     if (a.code === 9) return [['approval', `Payment above the auto-approve limit was held: approval needed`]];
     if (a.code === 6) return [['refused', `Refused: the leash is frozen`]];
-    return [['refused', `Blocked: ${a.error}`]];
+    return [['refused', `Blocked: ${escapeHtml(a.error)}`]];
   }
   return a.events.map((e) => {
     switch (e.type) {
