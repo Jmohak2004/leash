@@ -277,7 +277,7 @@ export function explainError(err) {
  * Recent activity of a leash: each transaction with its parsed events, newest first.
  * Failed attempts (e.g. a blocked payment without the tripwire) come back with `error`.
  */
-export async function fetchActivity(conn, leash, { limit = 25 } = {}) {
+export async function fetchActivity(conn, leash, { limit = 25, programId = PROGRAM_ID } = {}) {
   const sigs = await conn.getSignaturesForAddress(pk(leash), { limit }, 'confirmed');
   if (!sigs.length) return [];
   const txs = await conn.getTransactions(sigs.map((s) => s.signature), { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
@@ -289,7 +289,7 @@ export async function fetchActivity(conn, leash, { limit = 25 } = {}) {
       time: s.blockTime != null ? Number(s.blockTime) : null,
       error: s.err ? explainError(s.err) : null,
       errorCode: s.err ? errorCode(s.err) : null,
-      events: parseEvents(logs),
+      events: parseEvents(logs, programId),
     };
   });
 }

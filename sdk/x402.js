@@ -174,7 +174,7 @@ export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, 
     const decision = await agent.waitForDecision(q.request, { timeoutMs });
     onStep({ type: 'decision', decision, request: q.request });
     if (decision !== 'approved') return { status: 402, body: challenge, payment: { status: decision, request: q.request } };
-    const approveSig = await findApproveSig(agent.conn, q.request);
+    const approveSig = await findApproveSig(agent.conn, q.request, agent.programId);
     payment = { status: 'ok', signature: approveSig, approved: true, request: q.request };
     payload = { signature: approveSig, reference: accept.extra.reference, requestSignature: q.signature };
   }
@@ -185,9 +185,9 @@ export async function leashFetch(agent, url, { fetchImpl = fetch, headers = {}, 
   return { status: second.status, body: await readBody(second), payment };
 }
 
-async function findApproveSig(conn, request) {
-  const acts = await L.fetchActivity(conn, new PublicKey(request), { limit: 3 });
-  return acts.find((a) => a.events.some((e) => e.type === 'approved'))?.signature;
+async function findApproveSig(conn, request, programId) {
+  const acts = await L.fetchActivity(conn, new PublicKey(request), { limit: 3, programId });
+  return acts.find((a) => !a.error && a.events.some((e) => e.type === 'approved'))?.signature;
 }
 
 async function readBody(res) {

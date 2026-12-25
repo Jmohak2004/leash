@@ -26,7 +26,7 @@ export async function send(conn, signers, ixs, { units = 120_000 } = {}) {
     if (!res) await sleep(400);
   }
   const logs = res?.meta?.logMessages || [];
-  return { signature, err: res?.meta?.err ?? null, logs, events: L.parseEvents(logs), fee: Number(res?.meta?.fee ?? 0) };
+  return { signature, err: res?.meta?.err ?? null, logs, events: L.parseEvents(logs, ixs.at(-1)?.programId), fee: Number(res?.meta?.fee ?? 0) };
 }
 
 /**
@@ -132,12 +132,13 @@ export class LeashAgent {
     while (Date.now() < end) {
       const info = await this.conn.getAccountInfo(pk(request), 'confirmed');
       if (!info || Number(info.lamports) === 0) {
-        const acts = await L.fetchActivity(this.conn, pk(request), { limit: 3 });
+        const acts = await L.fetchActivity(this.conn, pk(request), { limit: 3, programId: this.programId });
         for (const a of acts) {
+          if (a.error) continue;
           if (a.events.some((e) => e.type === 'approved')) return 'approved';
           if (a.events.some((e) => e.type === 'denied')) return 'denied';
         }
-        return 'approved';
+        // RPC history can lag account closure. Keep polling for evidence.
       }
       await sleep(pollMs);
     }
