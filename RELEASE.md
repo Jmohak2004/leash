@@ -28,6 +28,6 @@ The browser test blocks external traffic. It checks simulation decisions, anchor
 
 - Get an independent program and settlement review and move upgrade authority to a controlled multisig. Review token extensions and account ownership changes. The SDK targets classic SPL tokens.
 - Replace key entry with wallet signing. Session storage is readable by scripts on the same origin. Earlier versions used persistent local storage. Retire old demo keys and clear old site data after recovering anything needed.
-- The merchant is a single-process demonstration. Restarting drops open challenges. Use durable atomic redemption, rate limits and recoverable fulfillment before serving paying customers. An API failure after payment can still leave a successful transfer.
+- The Node merchant stores pending and claimed challenges in `.demo/merchant.sqlite`. Keep this directory private. Quote terms include query values. Use a local filesystem with SQLite locking and retain the database through restarts. The browser playground keeps challenges in memory. Before taking real payments, add rate limits and durable delivery records. A server crash after claiming a receipt can still leave the buyer without the response.
 - When status is unknown, check the signature and request account before retrying. A client timeout does not cancel an on-chain approval request. Deny expired requests explicitly.
 - Market fallback values and the research report are examples. Test USDC has no cash value. The scripted injection demonstrates a predetermined decision, and model behavior can vary.

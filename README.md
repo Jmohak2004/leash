@@ -122,6 +122,21 @@ const r = await leashFetch(agent, 'http://127.0.0.1:4020/api/research-report');
 // r.payment.status: 'ok' | 'needs_approval' | 'tripped' | 'frozen' | 'blocked'
 ```
 
+### Recover an interrupted purchase
+
+The Node demo merchant uses SQLite in `.demo/merchant.sqlite` to retain open quotes and claimed signatures across restarts. The default quote lifetime is ten minutes. The activity log remains process-local.
+
+If the network drops after payment, `leashFetch` throws an error carrying the payment details and a function to present the same receipt again. Call it after reconnecting. Starting a new purchase could charge the vault again.
+
+```js
+const result = await leashFetch(agent, url).catch(error => {
+  if (!error.retryDelivery) throw error;
+  return error.retryDelivery();
+});
+```
+
+Check the returned HTTP status before using the data. If the merchant already consumed the receipt or the quote expired, the retry can return 402. Reconcile the transaction signature with the merchant before attempting another purchase. The retry function only lives in the current client process.
+
 ## Security model, and what it doesn't do
 
 - **Automatic spending uses fixed windows.** The period starts at creation and resets on aligned boundaries. An owner approval spends outside the automatic budget. This source rechecks the current recipient policy on approval. A deployed binary may differ.
