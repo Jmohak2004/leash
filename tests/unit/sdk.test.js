@@ -144,3 +144,9 @@ it('mirrors program policy bounds before signing', () => {
 it('does not claim success without payment evidence', () => {
   expect(outcome({ err: null, events: [] }).status).toBe('unknown');
 });
+
+it('preserves cancellation across failover', async () => {
+  const baseFetch = vi.fn(async (_, init) => init.signal.throwIfAborted());
+  await expect(failoverFetch(['a','b'], { baseFetch })('', { signal: AbortSignal.abort() })).rejects.toThrow();
+  expect(baseFetch).toHaveBeenCalledTimes(1);
+});

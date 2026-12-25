@@ -10,7 +10,8 @@ export const DEVNET_ENDPOINTS = [
 
 const bad = (status, text) => status === 429 || status >= 500 || !text || /Too Many Requests|-32029|Unauthorized/.test(text.slice(0, 300));
 
-export function failoverFetch(endpoints = DEVNET_ENDPOINTS, { baseFetch = (...a) => globalThis.fetch(...a), coolMs = 30_000 } = {}) {
+export function failoverFetch(endpoints = DEVNET_ENDPOINTS, { baseFetch = (...a) => globalThis.fetch(...a), coolMs = 30_000, timeoutMs = 8000 } = {}) {
+  if (!endpoints.length) throw new Error('At least one RPC endpoint is required');
   let preferred = 0;
   let until = 0;
   return async (_url, init) => {
@@ -20,7 +21,9 @@ export function failoverFetch(endpoints = DEVNET_ENDPOINTS, { baseFetch = (...a)
       for (let k = 0; k < endpoints.length; k++) {
         const i = (start + k) % endpoints.length;
         try {
-          const res = await baseFetch(endpoints[i], init);
+          const res = await baseFetch(endpoints[i], {
+            ...init, signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(init?.signal ? [init.signal] : [])]),
+          });
           const text = await res.text();
           if (!bad(res.status, text)) {
             if (i !== 0) { preferred = i; until = Date.now() + coolMs; }
@@ -28,10 +31,11 @@ export function failoverFetch(endpoints = DEVNET_ENDPOINTS, { baseFetch = (...a)
           }
           last = new Response(text || '{}', { status: res.status === 200 ? 429 : res.status });
         } catch (e) {
+          init?.signal?.throwIfAborted();
           last = e;
         }
       }
-      await new Promise((r) => setTimeout(r, 800));
+      if (!round) await new Promise((r) => setTimeout(r, 800));
     }
     if (last instanceof Response) return last;
     throw last;
