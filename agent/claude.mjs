@@ -35,7 +35,14 @@ export async function claudeBrain({ tools, api, say }) {
   const messages = [{ role: 'user', content: 'Go. Write the SOL market brief.' }];
 
   for (let turn = 0; turn < 14; turn++) {
-    const res = await client.messages.create({ model: MODEL, max_tokens: 8000, system, tools: TOOL_DEFS, messages, output_config: { effort: 'low' } });
+    let res;
+    try {
+      res = await client.messages.create({ model: MODEL, max_tokens: 8000, system, tools: TOOL_DEFS, messages, output_config: { effort: 'low' } });
+    } catch (e) {
+      say(AG, c.red(`Claude request failed: ${e?.message || e}`));
+      say(AG, c.dim('Check ANTHROPIC_API_KEY and the network, then run the agent again.'));
+      return;
+    }
     for (const b of res.content) if (b.type === 'text' && b.text.trim()) say(AG, b.text.trim().split('\n').join('\n         '));
     if (res.stop_reason === 'refusal') { say(AG, c.red('model refused')); return; }
     if (res.stop_reason !== 'tool_use') return;
