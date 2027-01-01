@@ -1,7 +1,9 @@
 // Screenshot the dashboard (headless Chrome). node scripts/shot.mjs [url] [out.png] [width]
 import puppeteer from 'puppeteer-core';
 const [url = 'http://localhost:4173/leash/', out = 'shot.png', width = '1400'] = process.argv.slice(2);
-const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new' });
+const chromePath = process.env.CHROME_PATH || (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+const b = await puppeteer.launch({ executablePath: chromePath, headless: 'new' });
 const p = await b.newPage();
 await p.setViewport({ width: Number(width), height: 900, deviceScaleFactor: 1 });
 const errs = [];

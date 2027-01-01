@@ -14,7 +14,9 @@ const agent = await Keypair.generate(); // fresh agent → fresh leash every run
 const shots = path.join(DEMO_DIR, 'e2e');
 fs.mkdirSync(shots, { recursive: true });
 
-const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new' });
+const chromePath = process.env.CHROME_PATH || (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+const b = await puppeteer.launch({ executablePath: chromePath, headless: 'new' });
 const p = await b.newPage();
 await p.setViewport({ width: 1400, height: 1000 });
 p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
