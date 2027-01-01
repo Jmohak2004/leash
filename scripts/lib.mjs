@@ -36,7 +36,12 @@ export const payerKeypair = () => loadKeypair(process.env.SOLANA_KEYPAIR || path
 export function readDemo() {
   const f = path.join(ROOT, 'public/demo.json');
   if (!fs.existsSync(f)) throw new Error('no demo yet: run npm run demo:setup');
-  return JSON.parse(fs.readFileSync(f, 'utf8'));
+  const demo = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const key of ['program', 'leash', 'merchant', 'attacker', 'mint']) {
+    if (typeof demo[key] !== 'string' || !demo[key]) throw new Error(`demo.json has no valid "${key}": run npm run demo:setup`);
+  }
+  if (!Number.isSafeInteger(demo.decimals) || demo.decimals < 0) throw new Error('demo.json has an invalid "decimals": run npm run demo:setup');
+  return demo;
 }
 
 export const usdc = (base) => (Number(base) / 1e6).toFixed(2);
