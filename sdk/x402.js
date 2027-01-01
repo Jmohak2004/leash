@@ -61,7 +61,9 @@ function received(tx, payTo, asset) {
     if (![before, after].every(v => typeof v === 'bigint' || Number.isSafeInteger(v))) return 0n;
     return BigInt(after) - BigInt(before);
   }
-  const amt = (list) => (list || []).filter((b) => b.owner === payTo && b.mint === asset).reduce((n, b) => n + BigInt(b.uiTokenAmount.amount), 0n);
+  const amt = (list) => (list || []).filter((b) => b?.owner === payTo && b?.mint === asset).reduce((n, b) => {
+    try { return n + BigInt(b.uiTokenAmount?.amount ?? 0); } catch { return n; }
+  }, 0n);
   return amt(meta.postTokenBalances) - amt(meta.preTokenBalances);
 }
 
