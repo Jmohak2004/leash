@@ -531,7 +531,11 @@ async function boot() {
   demo = await (await fetch(`${BASE}demo.json`, { cache: 'no-cache' })).json();
   $('prog-link').textContent = demo.program;
   $('prog-link').href = acct(demo.program);
-  leashAddr = new URLSearchParams(location.search).get('leash') || demo.leash;
+  const param = new URLSearchParams(location.search).get('leash');
+  let validParam = false;
+  if (param) { try { validParam = new PublicKey(param).toBase58() === param; } catch {} }
+  if (param && !validParam) toast('The vault address in this link is not valid. Showing the demo vault.', 'bad');
+  leashAddr = validParam ? param : demo.leash;
   pgInit().catch((e) => console.warn('playground', e));
   for (;;) {
     if (!document.hidden && !$('retry').disabled) await refresh().catch((e) => console.warn('refresh', e));
