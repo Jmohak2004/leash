@@ -10,9 +10,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="top">
     <a class="brand" href="./"><span class="logo">⟳</span> Leash</a>
-    <nav>
+    <nav aria-label="Main">
       <a href="#lab">Simulator</a>
       <a href="#monitor">Monitor</a>
       <a href="#playground">Playground</a>
@@ -54,7 +55,7 @@
     </section>
   </section>
 
-  <main>
+  <main id="main">
     <div class="hero-stats" id="hero-stats" aria-label="Public demo on devnet">
       <div class="stat"><span class="k">Demo vault spent</span><span class="v" id="hs-spent">–</span></div>
       <div class="stat"><span class="k">Tripwire freezes</span><span class="v" id="hs-blocked">–</span></div>
@@ -62,7 +63,7 @@
     </div>
     <section id="monitor">
       <div class="card-head"><h2>Devnet monitor</h2><button id="retry" class="btn sm">Refresh</button></div>
-      <p id="sync" role="status" class="small dim">Connecting to Solana devnet…</p>
+      <p id="sync" role="status" aria-live="polite" class="small dim">Connecting to Solana devnet…</p>
       <div class="panel-grid" id="panels" hidden>
       <div class="card leash-card" id="leash-card">
         <div class="card-head">

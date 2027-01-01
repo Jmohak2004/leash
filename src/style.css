@@ -239,3 +239,10 @@ input[type='number'] { width: 90px; }
 
 /* Leave room for the sticky navigation when focusing controls. */
 html { scroll-padding-top: 105px; }
+
+.skip-link {
+  position: fixed; top: 8px; left: 8px; z-index: 100;
+  padding: 10px 14px; border-radius: 10px; background: var(--accent); color: #04130d; font-weight: 600;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; text-decoration: none; }
