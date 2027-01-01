@@ -1,5 +1,5 @@
 // The demo owner's CLI (the dashboard does the same with a wallet).
-//   node scripts/owner.mjs status | freeze | unfreeze | approve | deny | topup <usdc>
+//   node scripts/owner.mjs status | freeze | unfreeze | approve | deny | topup <usdc> | withdraw <usdc>
 import * as L from '../sdk/leash.js';
 import { LeashOwner, send } from '../sdk/client.js';
 import { conn as mkConn, demoKey, readDemo, usdc, explorer } from './lib.mjs';
@@ -33,6 +33,12 @@ if (cmd === 'status') {
   const src = await L.ataAddress(ownerKp.publicKey, demo.mint);
   const vault = await L.ataAddress(demo.leash, demo.mint);
   show(await send(conn, [ownerKp], [L.tokenTransferIx({ source: src, dest: vault, owner: ownerKp.publicKey, amount })]));
+} else if (cmd === 'withdraw') {
+  const usdcAmount = Number(arg ?? 0);
+  const amount = Math.round(usdcAmount * 1e6);
+  if (!Number.isFinite(usdcAmount) || usdcAmount <= 0 || !Number.isSafeInteger(amount) || amount <= 0)
+    throw new Error('withdraw needs a positive USDC amount, for example: withdraw 5');
+  show(await o.withdraw(demo.leash, amount));
 } else {
-  console.log('usage: status | freeze | unfreeze | approve | deny | topup <usdc>');
+  console.log('usage: status | freeze | unfreeze | approve | deny | topup <usdc> | withdraw <usdc>');
 }
