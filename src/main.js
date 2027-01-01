@@ -196,7 +196,7 @@ function render(s, reqs, acts) {
 
   const alarm = $('alarm');
   if (s.frozen) {
-    const why = s.lastViolation ? L.ERRORS[s.lastViolation] : null;
+    const why = s.lastViolation ? (L.ERRORS[s.lastViolation] || `Program error ${s.lastViolation}`) : null;
     // Who froze it last: the newest freeze event in the feed, else the on-chain violation code.
     const lastFreeze = (acts || []).flatMap((a) => a.events).find((e) => e.type === 'frozen' && e.frozen);
     const lastTrip = (acts || []).find((a) => a.events.some((e) => e.type === 'violation'));
@@ -206,7 +206,7 @@ function render(s, reqs, acts) {
       ? '<b>Frozen.</b> The owner or guardian pulled the kill switch. The agent cannot spend.'
       : v
         ? `<b>Tripwire fired.</b> The agent tried to send ${fmt(v.amount)} to ${label(v.to)}: ${why}. The leash froze itself in the same transaction; nothing moved.`
-        : `<b>Tripwire fired.</b> ${why}. The leash froze itself in the same transaction; nothing moved.`;
+        : `<b>Tripwire fired.</b> ${why || 'A payment was blocked'}. The leash froze itself in the same transaction; nothing moved.`;
     alarm.classList.remove('hidden');
   } else alarm.classList.add('hidden');
 
