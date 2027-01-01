@@ -17,8 +17,10 @@ export const X402_VERSION = 1;
 
 const toB64 = (s) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s, 'binary').toString('base64'));
 const fromB64 = (s) => (typeof atob === 'function' ? atob(s) : Buffer.from(s, 'base64').toString('binary'));
-export const encodeHeader = (obj) => toB64(unescape(encodeURIComponent(JSON.stringify(obj))));
-export const decodeHeader = (h) => JSON.parse(decodeURIComponent(escape(fromB64(h))));
+const toBinary = (s) => { let out = ''; for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b); return out; };
+const fromBinary = (s) => new TextDecoder().decode(Uint8Array.from(s, (ch) => ch.charCodeAt(0)));
+export const encodeHeader = (obj) => toB64(toBinary(JSON.stringify(obj)));
+export const decodeHeader = (h) => JSON.parse(fromBinary(fromB64(h)));
 
 function randomHex(n = 32) {
   const b = new Uint8Array(n);
