@@ -30,7 +30,7 @@ jobs:
         env:
           # Public in the bundle. Only use browser-safe, origin-restricted devnet RPC URLs.
           VITE_RPC: ${{ vars.LEASH_RPC_URL }}
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
