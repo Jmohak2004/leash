@@ -163,6 +163,7 @@ export function decodeLeash(data) {
   if (d.length !== LEASH_LEN || new TextDecoder().decode(d.slice(0, 8)) !== 'LEASHv01') throw new Error('not a Leash account');
   const flags = d[9];
   const n = d[11];
+  if (n > MAX_ALLOW) throw new Error('Allow-list count is above the maximum');
   const mint = key(d, 112);
   return {
     bump: d[8],
