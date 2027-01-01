@@ -240,22 +240,28 @@ export function parseEvents(logs = [], programId = PROGRAM_ID) {
     if (/^Program \w+ (success|failed:)/.test(line)) { stack.pop(); continue; }
     if (stack.at(-1) !== programId.toBase58()) continue;
     if (!line.startsWith('Program data: ')) continue;
-    const parts = line.slice(14).trim().split(' ').map(b64decode);
-    if (parts.length < 2 || new TextDecoder().decode(parts[0]) !== 'leash') continue;
-    const type = TAGS[parts[1][0]];
-    const f = parts.slice(2);
-    const amt = (b) => num(rdU64(b, 0));
-    switch (type) {
-      case 'pay': out.push({ type, amount: amt(f[0]), to: key(f[1], 0).toBase58(), reference: hex(f[2]), spent: amt(f[3]) }); break;
-      case 'violation': { const code = new DataView(f[0].buffer, f[0].byteOffset).getUint32(0, true); out.push({ type, code, reason: ERRORS[code], amount: amt(f[1]), to: key(f[2], 0).toBase58() }); break; }
-      case 'frozen': { const by = key(f[0], 0); out.push({ type, frozen: f[1][0] === 1, by: by.equals(programId) ? 'tripwire' : by.toBase58() }); break; }
-      case 'request': out.push({ type, nonce: Number(rdU64(f[0], 0)), amount: amt(f[1]), to: key(f[2], 0).toBase58(), reference: hex(f[3]) }); break;
-      case 'approved': out.push({ type, nonce: Number(rdU64(f[0], 0)), amount: amt(f[1]), to: key(f[2], 0).toBase58() }); break;
-      case 'denied': out.push({ type, nonce: Number(rdU64(f[0], 0)), amount: amt(f[1]) }); break;
-      case 'withdraw': out.push({ type, amount: amt(f[0]), to: key(f[1], 0).toBase58() }); break;
-      case 'policy': out.push({ type, perTx: amt(f[0]), periodCap: amt(f[1]) }); break;
-      case 'created': out.push({ type, owner: key(f[0], 0).toBase58(), agent: key(f[1], 0).toBase58() }); break;
-      default: break;
+    let parts;
+    try {
+      parts = line.slice(14).trim().split(' ').map(b64decode);
+      if (parts.length < 2 || new TextDecoder().decode(parts[0]) !== 'leash') continue;
+      const type = TAGS[parts[1][0]];
+      const f = parts.slice(2);
+      const amt = (b) => num(rdU64(b, 0));
+      switch (type) {
+        case 'pay': out.push({ type, amount: amt(f[0]), to: key(f[1], 0).toBase58(), reference: hex(f[2]), spent: amt(f[3]) }); break;
+        case 'violation': { const code = new DataView(f[0].buffer, f[0].byteOffset).getUint32(0, true); out.push({ type, code, reason: ERRORS[code] || `Program error ${code}`, amount: amt(f[1]), to: key(f[2], 0).toBase58() }); break; }
+        case 'frozen': { const by = key(f[0], 0); out.push({ type, frozen: f[1][0] === 1, by: by.equals(programId) ? 'tripwire' : by.toBase58() }); break; }
+        case 'request': out.push({ type, nonce: Number(rdU64(f[0], 0)), amount: amt(f[1]), to: key(f[2], 0).toBase58(), reference: hex(f[3]) }); break;
+        case 'approved': out.push({ type, nonce: Number(rdU64(f[0], 0)), amount: amt(f[1]), to: key(f[2], 0).toBase58() }); break;
+        case 'denied': out.push({ type, nonce: Number(rdU64(f[0], 0)), amount: amt(f[1]) }); break;
+        case 'withdraw': out.push({ type, amount: amt(f[0]), to: key(f[1], 0).toBase58() }); break;
+        case 'policy': out.push({ type, perTx: amt(f[0]), periodCap: amt(f[1]) }); break;
+        case 'created': out.push({ type, owner: key(f[0], 0).toBase58(), agent: key(f[1], 0).toBase58() }); break;
+        default: break;
+      }
+    } catch {
+      // Truncated or malformed event data: skip this line and keep parsing the rest.
+      continue;
     }
   }
   return out;
