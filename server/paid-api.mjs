@@ -21,7 +21,7 @@ const api = createPaidApi({ store, conn: conn(), payTo: demo.merchant, asset: de
 
 const cors = { 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'x-payment-response' };
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   let u;
   try { u = new URL(req.url, `http://localhost:${PORT}`); }
@@ -36,7 +36,20 @@ http.createServer(async (req, res) => {
     res.writeHead(out.status, { ...cors, ...out.headers });
     res.end(body);
   } catch (e) {
+    console.error('merchant error on', u.pathname, ':', e?.message || e);
     res.writeHead(500, cors);
     res.end(JSON.stringify({ error: 'Merchant unavailable' }));
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`paid API on http://localhost:${PORT}  merchant ${demo.merchant}`));
+});
+server.listen(PORT, '127.0.0.1', () => console.log(`paid API on http://localhost:${PORT}  merchant ${demo.merchant}`));
+
+let closing = false;
+function shutdown(signal) {
+  if (closing) return;
+  closing = true;
+  console.log(`${signal}: closing merchant`);
+  server.close(() => { store.close(); process.exit(0); });
+  setTimeout(() => { try { store.close(); } catch {} process.exit(1); }, 3000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
