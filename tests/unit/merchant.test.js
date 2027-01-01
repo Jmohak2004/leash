@@ -23,6 +23,27 @@ it.each([{ maxAmountRequired: '1.2' }, { resource: '/other' }, { extra: {} }, { 
     expect(r.payment.status).toBe('unsupported');
   });
 
+it('rejects a malformed X-PAYMENT header', async () => {
+  const r = await merchant().handle({ path, headers: { 'x-payment': 'not-json!' } });
+  expect(r.status).toBe(400);
+  expect(r.body.error).toBe('bad X-PAYMENT header');
+});
+
+it('rejects a non-string request signature', async () => {
+  const api = merchant();
+  const reference = (await api.handle({ path })).body.accepts[0].extra.reference;
+  const r = await api.handle({ path, headers: { 'X-Payment': encodeHeader({ payload: { reference, signature: 'sig', requestSignature: 42 } }) } });
+  expect(r.status).toBe(400);
+  expect(r.body.error).toBe('invalid signature');
+});
+
+it('passes through a non-402 response without paying', async () => {
+  const agent = { pay: vi.fn() };
+  const r = await leashFetch(agent, path, { fetchImpl: async () => new Response('ok', { status: 200 }) });
+  expect(r).toMatchObject({ status: 200, body: 'ok', payment: null });
+  expect(agent.pay).not.toHaveBeenCalled();
+});
+
 it('delivers one response for concurrent submissions of a verified receipt', async () => {
   const conn = { getTransaction: vi.fn() };
   const api = merchant({ conn });
