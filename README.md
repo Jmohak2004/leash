@@ -6,7 +6,9 @@ Leash lets an agent buy API data from a funded vault. The owner chooses recipien
 
 [Public dashboard](https://jmohak2004.github.io/leash/) · [Original demo video](https://github.com/Jmohak2004/leash/releases/download/v0.1.0/leash-demo.mp4) · [Release checklist](RELEASE.md)
 
-## Try this branch in 60 seconds
+More docs: [protocol reference](docs/PROTOCOL.md) · [security policy](SECURITY.md) · [contributing](CONTRIBUTING.md) · [changelog](CHANGELOG.md)
+
+## Try it in 60 seconds
 
 With Node 24, run `npm ci` and `npm run dev`. Open [the local simulator](http://localhost:5173/leash/#lab). The simulator uses local examples and needs no wallet, faucet or RPC connection. The live monitor separately reads devnet.
 
@@ -162,9 +164,34 @@ sdk/rpc.js          public-RPC failover fetch
 agent/              the demo agent (scripted or Claude)
 server/             the demo merchant (x402 paid API + prompt-injection page)
 src/, index.html    dashboard + playground (Vite)
+docs/               protocol reference (accounts, instructions, events, errors, x402)
 scripts/            devnet demo setup, owner CLI, e2e browser test, video recorder
 tests/              unit tests and validator tests
 ```
+
+The full on-chain interface, account byte layouts, event fields and error codes are listed in
+[docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Troubleshooting
+
+- **`No such built-in module: node:sqlite`** — the merchant test needs Node 24 or newer. Check
+  `node -v`; the project pins the major version in `.nvmrc`.
+- **`Leash not found` in the monitor** — the vault address may belong to an older program build,
+  or the RPC endpoint is throttling reads. Press **Refresh** and try again.
+- **Airdrop fails on devnet** — the public faucet is rate-limited. Use
+  [faucet.solana.com](https://faucet.solana.com) with the owner address shown in the playground,
+  then press **Check balance**.
+- **History is partial** — public RPCs limit `getTransaction`. The monitor loads four new
+  transactions per refresh and marks pending rows. Export after all rows resolve for a complete
+  window.
+- **Browser smoke test cannot find Chrome** — set `CHROME_PATH` to the Chrome or Chromium binary.
+- **A payment says the delivery status is unknown** — do not start a new purchase. Use
+  `error.retryDelivery()` and reconcile the signature with the merchant first.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and layout rules. Report security
+problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
