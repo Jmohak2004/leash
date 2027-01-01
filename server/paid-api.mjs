@@ -26,6 +26,10 @@ const server = http.createServer(async (req, res) => {
   let u;
   try { u = new URL(req.url, `http://localhost:${PORT}`); }
   catch { res.writeHead(400, cors); return res.end(); }
+  if (u.pathname === '/health') {
+    res.writeHead(200, { ...cors, 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, program: demo.program, merchant: demo.merchant, payments: api.log.length, uptime: Math.round(process.uptime()) }));
+  }
   if (u.pathname === '/log') { res.writeHead(200, { ...cors, 'content-type': 'application/json' }); return res.end(JSON.stringify(api.log)); }
   try {
     const out = await api.handle({ method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: req.headers });
