@@ -215,6 +215,10 @@ export class LeashOwner {
   async withdraw(leash, amount) {
     const { s, token } = await this._token(leash);
     const dest = s.mint ? await L.ataAddress(this.owner.publicKey, s.mint) : this.owner.publicKey;
-    return send(this.conn, [this.owner], [L.withdrawIx({ owner: this.owner.publicKey, leash, dest, amount, token, programId: this.programId })], { programId: this.programId });
+    const pre = [];
+    if (s.mint && !(await this.conn.getAccountInfo(dest, 'confirmed'))) {
+      pre.push(L.createAtaIdempotentIx({ payer: this.owner.publicKey, ata: dest, owner: this.owner.publicKey, mint: pk(s.mint) }));
+    }
+    return send(this.conn, [this.owner], [...pre, L.withdrawIx({ owner: this.owner.publicKey, leash, dest, amount, token, programId: this.programId })], { programId: this.programId });
   }
 }
