@@ -28,6 +28,6 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "puppeteer-core": "^24.43.1",
     "vite": "^8.4.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }
