@@ -26,7 +26,10 @@ if (cmd === 'status') {
   console.log(cmd, `#${q.nonce} $${usdc(q.amount)}`);
   show(await o[cmd](demo.leash, q.address));
 } else if (cmd === 'topup') {
-  const amount = Math.round(Number(arg || 10) * 1e6);
+  const usdcAmount = Number(arg ?? 10);
+  const amount = Math.round(usdcAmount * 1e6);
+  if (!Number.isFinite(usdcAmount) || usdcAmount <= 0 || !Number.isSafeInteger(amount) || amount <= 0)
+    throw new Error('topup needs a positive USDC amount, for example: topup 5');
   const src = await L.ataAddress(ownerKp.publicKey, demo.mint);
   const vault = await L.ataAddress(demo.leash, demo.mint);
   show(await send(conn, [ownerKp], [L.tokenTransferIx({ source: src, dest: vault, owner: ownerKp.publicKey, amount })]));
