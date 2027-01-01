@@ -295,7 +295,7 @@ pub fn record_pay(d: &mut [u8], amount: u64, now: i64, budgeted: bool) {
         wr_u64(d, SPENT, rd_u64(d, SPENT).saturating_add(amount));
     }
     wr_u64(d, TOTAL_SPENT, rd_u64(d, TOTAL_SPENT).saturating_add(amount));
-    wr_u64(d, PAYMENTS, rd_u64(d, PAYMENTS) + 1);
+    wr_u64(d, PAYMENTS, rd_u64(d, PAYMENTS).saturating_add(1));
     wr_i64(d, LAST_PAY_AT, now);
 }
 
@@ -303,7 +303,7 @@ pub fn record_pay(d: &mut [u8], amount: u64, now: i64, budgeted: bool) {
 pub fn record_violation(d: &mut [u8], code: LeashError) {
     use layout::*;
     d[FROZEN] = 1;
-    wr_u64(d, VIOLATIONS, rd_u64(d, VIOLATIONS) + 1);
+    wr_u64(d, VIOLATIONS, rd_u64(d, VIOLATIONS).saturating_add(1));
     wr_u64(d, LAST_VIOLATION, code as u64);
 }
 
@@ -311,10 +311,11 @@ pub fn tripwire(d: &[u8]) -> bool {
     d[layout::FLAGS] & FLAG_TRIPWIRE != 0
 }
 
-/// Next request nonce (post-increment).
+/// Next request nonce (post-increment). Saturates at `u64::MAX` instead of panicking: the
+/// request PDA for a repeated nonce already exists, so the request fails safely.
 pub fn take_nonce(d: &mut [u8]) -> u64 {
     let n = rd_u64(d, layout::NONCE);
-    wr_u64(d, layout::NONCE, n + 1);
+    wr_u64(d, layout::NONCE, n.saturating_add(1));
     n
 }
 
@@ -504,6 +505,77 @@ mod tests {
         assert!(check_leash(&d).is_ok());
         assert!(!tripwire(&d));
         assert!(is_sol(&d));
+    }
+
+    #[test]
+    fn counters_saturate_instead_of_panicking() {
+        let mut d = leash(FLAG_TRIPWIRE);
+        wr_u64(&mut d, layout::PAYMENTS, u64::MAX);
+        wr_u64(&mut d, layout::TOTAL_SPENT, u64::MAX - 1);
+        record_pay(&mut d, 10, 1_010, true);
+        assert_eq!(rd_u64(&d, layout::PAYMENTS), u64::MAX);
+        assert_eq!(rd_u64(&d, layout::TOTAL_SPENT), u64::MAX);
+        wr_u64(&mut d, layout::VIOLATIONS, u64::MAX);
+        record_violation(&mut d, LeashError::OverPeriodCap);
+        assert_eq!(rd_u64(&d, layout::VIOLATIONS), u64::MAX);
+        wr_u64(&mut d, layout::NONCE, u64::MAX);
+        assert_eq!(take_nonce(&mut d), u64::MAX);
+        assert_eq!(rd_u64(&d, layout::NONCE), u64::MAX);
+    }
+
+    #[test]
+    fn allow_list_ignores_extra_slots_and_handles_empty_lists() {
+        let mut d = leash(FLAG_TRIPWIRE);
+        d[layout::ALLOW_N] = 0;
+        assert!(!allowed(&d, &SHOP));
+        // A malformed account claiming more entries than exist cannot read out of bounds.
+        d[layout::ALLOW_N] = 255;
+        assert!(allowed(&d, &SHOP));
+        assert!(!allowed(&d, &THIEF));
+        let mut any = leash(FLAG_ALLOW_ANY);
+        any[layout::ALLOW_N] = 0;
+        assert!(allowed(&any, &THIEF));
+    }
+
+    #[test]
+    fn window_rolls_on_aligned_period_boundaries() {
+        let mut d = leash(FLAG_TRIPWIRE);
+        let start = rd_i64(&d, layout::PERIOD_START);
+        record_pay(&mut d, 40, start + 10, true);
+        roll_window(&mut d, start + 3599);
+        assert_eq!(rd_u64(&d, layout::SPENT), 40);
+        assert_eq!(rd_i64(&d, layout::PERIOD_START), start);
+        // Jumping several periods ahead realigns to the grid and clears the window.
+        roll_window(&mut d, start + 5 * 3600 + 123);
+        assert_eq!(rd_u64(&d, layout::SPENT), 0);
+        assert_eq!(rd_i64(&d, layout::PERIOD_START), start + 5 * 3600);
+        roll_window(&mut d, start + 5 * 3600 + 4000);
+        assert_eq!(rd_i64(&d, layout::PERIOD_START), start + 6 * 3600);
+    }
+
+    #[test]
+    fn policy_write_clears_removed_allow_entries() {
+        let mut d = leash(FLAG_TRIPWIRE);
+        let mut p = policy(FLAG_TRIPWIRE);
+        p.allow[1] = THIEF;
+        p.allow_n = 2;
+        p.write(&mut d);
+        assert!(allowed(&d, &THIEF));
+        let shorter = policy(FLAG_TRIPWIRE);
+        shorter.write(&mut d);
+        assert_eq!(d[layout::ALLOW_N], 1);
+        assert!(allowed(&d, &SHOP));
+        assert!(!allowed(&d, &THIEF));
+    }
+
+    #[test]
+    fn token_fields_reject_short_accounts() {
+        assert!(token_fields(&[0u8; 164]).is_err());
+        let mut data = [0u8; 165];
+        data[..32].copy_from_slice(&OWNER);
+        data[32..64].copy_from_slice(&AGENT);
+        wr_u64(&mut data, 64, 1234);
+        assert_eq!(token_fields(&data).unwrap(), (OWNER, AGENT, 1234));
     }
 
     #[test]
