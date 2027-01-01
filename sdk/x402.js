@@ -31,26 +31,30 @@ const fromHex = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)
 
 // ------------------------------------------------------------------ verification
 
+// Static keys plus address lookup table keys loaded by this transaction.
+function accountKeys(msg, meta) {
+  const list = (a) => (a || []).map((k) => (k?.toBase58 ? k.toBase58() : String(k)));
+  const loaded = meta?.loadedAddresses;
+  return [...list(msg.staticAccountKeys || msg.accountKeys), ...list(loaded?.writable), ...list(loaded?.readonly)];
+}
+
 // The SDK submits one top-level Leash instruction per settlement transaction.
 function settlementAccounts(tx, programId) {
   const msg = tx.transaction.message;
-  const keys = (msg.staticAccountKeys || msg.accountKeys).map(String);
+  const keys = accountKeys(msg, tx.meta);
   const calls = (msg.compiledInstructions || msg.instructions).filter(ix => keys[ix.programIdIndex] === programId.toBase58());
   if (calls.length !== 1) return null;
   return Array.from(calls[0].accountKeyIndexes || calls[0].accounts, index => keys[index]);
 }
 
 function programRan(tx, programId) {
-  const msg = tx.transaction.message;
-  const keys = (msg.staticAccountKeys || msg.accountKeys || []).map((k) => (k.toBase58 ? k.toBase58() : String(k)));
-  return keys.includes(programId.toBase58());
+  return accountKeys(tx.transaction.message, tx.meta).includes(programId.toBase58());
 }
 
 function received(tx, payTo, asset) {
   const meta = tx.meta;
   if (asset === 'SOL') {
-    const msg = tx.transaction.message;
-    const keys = (msg.staticAccountKeys || msg.accountKeys || []).map((k) => (k.toBase58 ? k.toBase58() : String(k)));
+    const keys = accountKeys(tx.transaction.message, tx.meta);
     const i = keys.indexOf(payTo);
     if (i < 0) return 0;
     const before = meta.preBalances[i], after = meta.postBalances[i];
