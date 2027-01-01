@@ -318,11 +318,14 @@ function renderFeed(acts) {
 async function ownerDo(fn, okMsg) {
   const kp = await ownerKeypair();
   if (!kp) return toast('Owner key needed', 'bad');
+  const controls = document.querySelectorAll('#owner-controls button, #requests button');
+  controls.forEach((b) => { b.disabled = true; });
   try {
     const r = await fn(new LeashOwner({ conn, owner: kp }));
     if (r.err) toast(L.explainError(r.err), 'bad');
     else toast(okMsg, 'ok');
   } catch (e) { toast(e.message, 'bad'); }
+  if (state) render(state, lastReqs, lastActs);
   await refresh().catch(() => {});
 }
 
