@@ -145,6 +145,27 @@ it('does not claim success without payment evidence', () => {
   expect(outcome({ err: null, events: [] }).status).toBe('unknown');
 });
 
+it('skips malformed program data lines and keeps valid events', async () => {
+  const shop = await key();
+  const logs = [
+    `Program ${L.PROGRAM_ID} invoke [1]`,
+    `Program data: ${b64(Buffer.from('leash'))} ${b64([1])} ${b64(u64(50000))}`,
+    'Program data: !!!not-base64!!!',
+    `Program data: ${b64(Buffer.from('leash'))} ${b64([2])} ${b64(Buffer.from([99, 0, 0, 0]))} ${b64(u64(9))} ${b64(shop.toBytes())}`,
+    `Program data: ${b64(Buffer.from('leash'))} ${b64([1])} ${b64(u64(50000))} ${b64(shop.toBytes())} ${b64(new Uint8Array(32))} ${b64(u64(1))}`,
+  ];
+  const ev = L.parseEvents(logs);
+  expect(ev.map((e) => e.type)).toEqual(['violation', 'pay']);
+  expect(ev[0]).toMatchObject({ code: 99, reason: 'Program error 99' });
+});
+
+it('rejects a leash account with too many allow-list entries', () => {
+  const d = new Uint8Array(L.LEASH_LEN);
+  d.set(new TextEncoder().encode('LEASHv01'));
+  d[11] = L.MAX_ALLOW + 1;
+  expect(() => L.decodeLeash(d)).toThrow(/maximum/i);
+});
+
 it('preserves cancellation across failover', async () => {
   const baseFetch = vi.fn(async (_, init) => init.signal.throwIfAborted());
   await expect(failoverFetch(['a','b'], { baseFetch })('', { signal: AbortSignal.abort() })).rejects.toThrow();
