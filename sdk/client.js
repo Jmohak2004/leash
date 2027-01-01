@@ -4,6 +4,11 @@ import * as L from './leash.js';
 
 const pk = (k) => (k instanceof PublicKey ? k : new PublicKey(k));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const checkAmount = (amount) => {
+  const ok = typeof amount === 'bigint' ? amount > 0n : Number.isSafeInteger(amount) && amount > 0;
+  if (!ok) throw new RangeError('Amount must be a positive whole number of base units');
+  return amount;
+};
 
 /**
  * Send instructions and wait for confirmation. Preflight is skipped on purpose: a payment the
@@ -110,6 +115,7 @@ export class LeashAgent {
    * pass `ref` (32 bytes) to bind the payment to an x402 challenge instead.
    */
   async pay({ to, amount, memo = '', ref = null }) {
+    checkAmount(amount);
     const { dest, token, pre } = await this._dest(to);
     const reference = ref || (await L.reference(memo || `${Date.now()}`));
     const r = await send(this.conn, [this.agent], [...pre, L.payIx({ agent: this.agent.publicKey, leash: this.leash, dest, amount, ref: reference, token, programId: this.programId })], { programId: this.programId });
@@ -119,6 +125,7 @@ export class LeashAgent {
 
   /** Ask the owner to approve a payment above the auto-approve limit. */
   async requestApproval({ to, amount, memo = '', ref = null }) {
+    checkAmount(amount);
     const s = await this.status();
     const { dest, pre } = await this._dest(to);
     ref = ref || (await L.reference(memo || `${Date.now()}`));
