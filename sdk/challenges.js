@@ -3,6 +3,10 @@
 export function memoryChallenges() {
   const open = new Map();
   const used = new Map();
+  const matches = (reference, terms, now) => {
+    const entry = open.get(reference);
+    return entry?.terms === terms && entry.expires > now;
+  };
   return {
     prune(now) {
       for (const [sig, expiry] of used) if (expiry <= now) used.delete(sig);
@@ -13,12 +17,9 @@ export function memoryChallenges() {
       open.set(reference, { terms, expires });
       return true;
     },
-    matches(reference, terms, now) {
-      const entry = open.get(reference);
-      return entry?.terms === terms && entry.expires > now;
-    },
+    matches,
     claim(reference, terms, signature, now, ttlMs) {
-      if (!this.matches(reference, terms, now) || used.has(signature)) return false;
+      if (!matches(reference, terms, now) || used.has(signature)) return false;
       used.set(signature, now + ttlMs);
       open.delete(reference);
       return true;
